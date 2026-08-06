@@ -1,6 +1,7 @@
 # TowerCool AI: Spatial Thermal & Microclimate Intelligence for Base Station Energy Optimization
 
 **Team:** KKBig
+
 **Target Domain:** Sustainability (Green Infrastructure & Energy Optimization) & Efficiency  
 
 ---
