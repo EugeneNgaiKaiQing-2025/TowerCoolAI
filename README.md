@@ -1,7 +1,6 @@
 # TowerCool AI: Spatial Thermal & Microclimate Intelligence for Base Station Energy Optimization
 
-**Team:** KKBigBig  
-**AGAIF Reference Code:** MY-599  
+**Team:** KKBig
 **Target Domain:** Sustainability (Green Infrastructure & Energy Optimization) & Efficiency  
 
 ---
