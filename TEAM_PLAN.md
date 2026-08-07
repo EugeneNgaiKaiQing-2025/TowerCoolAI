@@ -29,16 +29,17 @@
 ### 💻 Weizhong (Frontend & Developer Lead)
 **Focus**: Repository Management, Web Dashboard MVP, and UI/UX Integration.
 - **Aug 6 – Aug 8 (Repository Setup)**
-  - [ ] Initialize and clean up the `KKBigBig` Git repository structure (create folders: `/data`, `/models`, `/notebooks`, `/app`).
-  - [ ] Update and refine `README.md` with project overview and setup instructions.
+  - [x] Initialize and clean up the `KKBigBig` Git repository structure (create folders: `/data`, `/models`, `/notebooks`, `/app`).
+  - [x] Update and refine `README.md` with project overview and setup instructions.
 - **Aug 9 – Aug 10 (Interactive Map Building)**
-  - [ ] Build the web dashboard MVP using Streamlit and Folium.
-  - [ ] Integrate the ASEAN 4D Thermal Risk Map with color-coded tower pins.
-  - [ ] Add interactive evidence popups for each tower pin.
+  - [x] Build the web dashboard MVP using Streamlit and Folium.
+  - [x] Integrate the ASEAN 4D Thermal Risk Map with color-coded tower pins.
+  - [x] Add interactive evidence popups for each tower pin.
 - **Aug 11 (Simulators & Clean Code)**
-  - [ ] Implement the "Smart Traffic Load-Shifting Simulator" interactive button.
-  - [ ] Build the "OPEX & Carbon Savings Calculator" widget on the dashboard.
-  - [ ] Perform code cleanup, resolve dependencies, and finalize environment requirements (e.g., `requirements.txt`).
+  - [x] Implement the "Smart Traffic Load-Shifting Simulator" interactive button.
+  - [x] Build the "OPEX & Carbon Savings Calculator" widget on the dashboard.
+  - [x] Perform code cleanup, resolve dependencies, and finalize environment requirements (e.g., `requirements.txt`).
+
 
 ### 🎤 Wuey Yong (Pitch & Product Lead)
 **Focus**: Product Vision, Pitch Deck, and Submission Canvas.

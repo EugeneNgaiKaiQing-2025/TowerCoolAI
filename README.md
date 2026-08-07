@@ -34,9 +34,8 @@ In dense ASEAN metropolitan environments, surrounding concrete traps heat overni
 ## 🎯 Primary Value & Impact
 * **15%–25%** direct HVAC electricity consumption savings.
 * **0** daytime thermal throttling network downtime events.
-* **15%–25%** direct HVAC electricity consumption savings.
-* **0** daytime thermal throttling network downtime events.
 * **40%** extension in backup battery lifespans by preventing prolonged exposure above 30°C.
+
 
 ---
 
