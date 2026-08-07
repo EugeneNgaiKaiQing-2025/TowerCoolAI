@@ -15,3 +15,7 @@ env/
 .DS_Store
 .vscode/
 .idea/
+
+# Personal local files
+PROJECT_OVERVIEW_CN.md
+
