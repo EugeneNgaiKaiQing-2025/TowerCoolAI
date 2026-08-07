@@ -25,7 +25,7 @@ import plotly.graph_objects as go
 import plotly.express as px
 from streamlit_folium import st_folium
 
-from map_utils import build_folium_map, build_tower_summary, get_risk_level
+from map_utils import build_folium_map, build_tower_summary, get_risk_level, get_tower_timeseries, TOWER_REGISTRY
 from simulator import simulate_load_shift, calculate_savings, DEFAULT_RATE_RM, DEFAULT_SITE_KW
 
 # ── Page config ─────────────────────────────────────────────────────────────
@@ -197,7 +197,21 @@ st.markdown("<br>", unsafe_allow_html=True)
 # ═══════════════════════════════════════════════════════════════════════════
 # SECTION 2 — Temperature Trend Chart
 # ═══════════════════════════════════════════════════════════════════════════
-st.markdown('<p class="section-header">📈 Predicted Internal Temperature Trend — KL_TOWER_001</p>', unsafe_allow_html=True)
+header_col, select_col = st.columns([2.5, 1])
+with header_col:
+    st.markdown('<p class="section-header">📈 Predicted Internal Temperature Trend</p>', unsafe_allow_html=True)
+with select_col:
+    selected_trend_tower = st.selectbox(
+        "Select Tower Site",
+        options=list(TOWER_REGISTRY.keys()),
+        format_func=lambda x: f"🗼 {x} ({TOWER_REGISTRY[x]['name'].split('—')[1].strip()})",
+        key="trend_tower_selectbox"
+    )
+
+trend_df = get_tower_timeseries(df, selected_trend_tower)
+tower_meta = TOWER_REGISTRY[selected_trend_tower]
+
+st.caption(f"Showing 24h predictive thermal forecast for **{tower_meta['name']}** (Elevation: {tower_meta['elevation_m']}m, Density: {int(tower_meta['building_density']*100)}%)")
 
 # Add risk zone colour bands
 fig = go.Figure()
@@ -213,7 +227,7 @@ fig.add_hline(y=30, line_color="#f59e0b", line_dash="dash", line_width=1, opacit
 
 # Ambient temperature (secondary)
 fig.add_trace(go.Scatter(
-    x=df["datetime"], y=df["ambient_temp_c"],
+    x=trend_df["datetime"], y=trend_df["ambient_temp_c"],
     name="Ambient Temp (°C)", mode="lines",
     line=dict(color="#7B61FF", width=1.5, dash="dot"),
     opacity=0.6,
@@ -221,8 +235,8 @@ fig.add_trace(go.Scatter(
 
 # Predicted internal temp (primary)
 fig.add_trace(go.Scatter(
-    x=df["datetime"], y=df["predicted_internal_temp"],
-    name="Predicted Internal Temp (°C)", mode="lines+markers",
+    x=trend_df["datetime"], y=trend_df["predicted_internal_temp"],
+    name=f"Predicted Temp: {selected_trend_tower} (°C)", mode="lines+markers",
     line=dict(color="#00D4FF", width=2.5),
     marker=dict(size=4, color="#00D4FF"),
     fill="tonexty",

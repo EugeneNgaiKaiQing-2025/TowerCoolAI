@@ -61,6 +61,18 @@ TOWER_TEMP_OFFSETS = {
 }
 
 
+def get_tower_timeseries(df: pd.DataFrame, tower_id: str) -> pd.DataFrame:
+    """
+    Returns time-series dataframe for the given tower_id by applying its temperature offset.
+    """
+    tower_df = df.copy()
+    offset = TOWER_TEMP_OFFSETS.get(tower_id, 0.0)
+    tower_df["predicted_internal_temp"] = (tower_df["predicted_internal_temp"] + offset).round(2)
+    tower_df["tower_id"] = tower_id
+    return tower_df
+
+
+
 def get_risk_level(temp: float) -> tuple[str, str, str]:
     """
     Returns (risk_label, hex_color, emoji) based on predicted internal temperature.
