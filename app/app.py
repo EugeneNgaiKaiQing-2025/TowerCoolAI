@@ -25,7 +25,14 @@ import plotly.graph_objects as go
 import plotly.express as px
 from streamlit_folium import st_folium
 
-from map_utils import build_folium_map, build_tower_summary, get_risk_level, get_tower_timeseries, TOWER_REGISTRY
+from map_utils import (
+    build_folium_map,
+    build_tower_summary,
+    get_risk_level,
+    get_tower_timeseries,
+    TOWER_REGISTRY,
+    fetch_all_towers_weather,
+)
 from simulator import simulate_load_shift, calculate_savings, DEFAULT_RATE_RM, DEFAULT_SITE_KW
 
 # ── Page config ─────────────────────────────────────────────────────────────
@@ -127,20 +134,63 @@ def load_data():
     df = df.sort_values("datetime").reset_index(drop=True)
     return df
 
-df = load_data()
-tower_summary_df = build_tower_summary(df)
 
-# Latest stats for KL_TOWER_001
-latest = df.iloc[-1]
-current_temp   = float(latest["predicted_internal_temp"])
-current_hour   = int(latest["hour_of_day"])
-risk_label, risk_color, risk_emoji = get_risk_level(current_temp)
-
-# ── Sidebar ──────────────────────────────────────────────────────────────────
+# ── Sidebar Controls ──────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("## 🗼 TowerCool AI")
     st.markdown("**Spatial Thermal Intelligence**  \nfor Base Station Energy Optimization")
     st.divider()
+
+    st.markdown("### 📡 Data & Telemetry Controls")
+    data_mode = st.radio(
+        "Data Stream Source",
+        options=["💾 Historical Offline Dataset", "🌐 Live Open-Meteo REST API"],
+        index=0,
+        help="Switch between static GEE/ERA5 historical logs and real-time live Open-Meteo forecast REST API stream.",
+    )
+
+    traffic_surge_pct = st.slider(
+        "⚡ Network Traffic Surge Anomaly",
+        min_value=0,
+        max_value=50,
+        value=0,
+        step=5,
+        format="+%d%%",
+        help="Simulate sudden traffic spikes (e.g., stadium concert, emergency events) on base station thermal stress.",
+    )
+
+    st.divider()
+
+# Handle data source loading
+anomaly_surge = traffic_surge_pct / 100.0
+is_live_mode = "Live" in data_mode
+live_weather_map = None
+
+if is_live_mode:
+    with st.spinner("📡 Fetching live weather for all 15 towers..."):
+        live_weather_map = fetch_all_towers_weather()
+
+    if live_weather_map and len(live_weather_map) > 0:
+        df = load_data()  # historical df used only as fallback for missing towers
+        st.toast(
+            f"🌐 Live Open-Meteo stream active — {len(live_weather_map)}/15 towers updated",
+            icon="📡",
+        )
+    else:
+        df = load_data()
+        live_weather_map = None
+        st.sidebar.warning("⚠️ Live API unavailable — showing historical data.")
+else:
+    df = load_data()
+
+tower_summary_df = build_tower_summary(
+    df,
+    anomaly_surge=anomaly_surge,
+    live_weather_map=live_weather_map,
+)
+
+# Sidebar site status list
+with st.sidebar:
     st.markdown("### 📍 Monitored Sites")
     for _, row in tower_summary_df.iterrows():
         badge_class = (
@@ -156,7 +206,7 @@ with st.sidebar:
         )
         st.markdown("")
     st.divider()
-    st.caption("Data: Landsat-8/9 LST · ERA5 · OSM  \nModel: XGBoost · R² > 0.85 · MAE < 1.2°C")
+    st.caption("Data: Landsat-8/9 LST · ERA5 · Open-Meteo API  \nModel: Spatial XGBoost ML · 5D Feature Cube")
 
 
 # ── Hero Banner ──────────────────────────────────────────────────────────────
@@ -208,7 +258,13 @@ with select_col:
         key="trend_tower_selectbox"
     )
 
-trend_df = get_tower_timeseries(df, selected_trend_tower)
+# In live mode, use this tower's own live weather for its trend chart
+if is_live_mode and live_weather_map and selected_trend_tower in live_weather_map:
+    trend_source_df = live_weather_map[selected_trend_tower]
+else:
+    trend_source_df = df
+
+trend_df = get_tower_timeseries(trend_source_df, selected_trend_tower, anomaly_surge=anomaly_surge)
 tower_meta = TOWER_REGISTRY[selected_trend_tower]
 
 st.caption(f"Showing 24h predictive thermal forecast for **{tower_meta['name']}** (Elevation: {tower_meta['elevation_m']}m, Density: {int(tower_meta['building_density']*100)}%)")

@@ -1,10 +1,17 @@
 """
-map_utils.py — TowerCool AI Map Helper Functions
-Generates Folium maps with color-coded thermal risk pins and evidence popups.
+map_utils.py — TowerCool AI Map & Real-Time ML Helper Functions
+Generates Folium maps with color-coded thermal risk pins, live per-tower weather API
+ingestion, and spatial XGBoost machine learning inference.
 """
 
+import os
+import math
+import pickle
+import requests
 import folium
+import numpy as np
 import pandas as pd
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # ── Risk thresholds (°C) ────────────────────────────────────────────────────
 RISK_LOW_MAX    = 30.0   # Green  : < 30°C
@@ -12,7 +19,7 @@ RISK_MOD_MAX    = 34.0   # Yellow : 30–34°C
                           # Red    : ≥ 35°C
 
 # ── Simulated multi-tower registry ─────────────────────────────────────────
-# Five realistic cell-tower sites across Greater Kuala Lumpur / ASEAN
+# Fifteen realistic cell-tower sites across Greater Kuala Lumpur & Klang Valley
 TOWER_REGISTRY = {
     "KL_TOWER_001": {
         "name": "KL Tower 001 — Bukit Bintang",
@@ -49,25 +56,244 @@ TOWER_REGISTRY = {
         "building_density": 0.78,
         "elevation_m": 91,
     },
+    "KL_TOWER_006": {
+        "name": "KL Tower 006 — Cyberjaya",
+        "lat": 2.9213,
+        "lon": 101.6559,
+        "building_density": 0.58,
+        "elevation_m": 42,
+    },
+    "KL_TOWER_007": {
+        "name": "KL Tower 007 — Shah Alam",
+        "lat": 3.0738,
+        "lon": 101.5183,
+        "building_density": 0.70,
+        "elevation_m": 32,
+    },
+    "KL_TOWER_008": {
+        "name": "KL Tower 008 — Bangsar South",
+        "lat": 3.1110,
+        "lon": 101.6652,
+        "building_density": 0.84,
+        "elevation_m": 58,
+    },
+    "KL_TOWER_009": {
+        "name": "KL Tower 009 — Putrajaya",
+        "lat": 2.9264,
+        "lon": 101.6964,
+        "building_density": 0.52,
+        "elevation_m": 35,
+    },
+    "KL_TOWER_010": {
+        "name": "KL Tower 010 — Cheras",
+        "lat": 3.0833,
+        "lon": 101.7381,
+        "building_density": 0.81,
+        "elevation_m": 50,
+    },
+    "KL_TOWER_011": {
+        "name": "KL Tower 011 — Klang",
+        "lat": 3.0449,
+        "lon": 101.4456,
+        "building_density": 0.75,
+        "elevation_m": 12,
+    },
+    "KL_TOWER_012": {
+        "name": "KL Tower 012 — Kepong",
+        "lat": 3.2167,
+        "lon": 101.6333,
+        "building_density": 0.79,
+        "elevation_m": 60,
+    },
+    "KL_TOWER_013": {
+        "name": "KL Tower 013 — Damansara Utama",
+        "lat": 3.1348,
+        "lon": 101.6227,
+        "building_density": 0.80,
+        "elevation_m": 75,
+    },
+    "KL_TOWER_014": {
+        "name": "KL Tower 014 — Mont Kiara",
+        "lat": 3.1660,
+        "lon": 101.6520,
+        "building_density": 0.86,
+        "elevation_m": 82,
+    },
+    "KL_TOWER_015": {
+        "name": "KL Tower 015 — Rawang",
+        "lat": 3.3213,
+        "lon": 101.5769,
+        "building_density": 0.45,
+        "elevation_m": 110,
+    },
 }
 
-# Synthetic temperature offsets for simulated towers (relative to KL_TOWER_001)
+# Synthetic temperature offsets for simulated towers (legacy fallback)
 TOWER_TEMP_OFFSETS = {
     "KL_TOWER_001": 0.0,
     "KL_TOWER_002": -1.8,
     "KL_TOWER_003": +1.2,
     "KL_TOWER_004": -2.5,
     "KL_TOWER_005": +0.6,
+    "KL_TOWER_006": -1.2,
+    "KL_TOWER_007": +0.8,
+    "KL_TOWER_008": +1.5,
+    "KL_TOWER_009": -2.1,
+    "KL_TOWER_010": +1.9,
+    "KL_TOWER_011": +2.4,
+    "KL_TOWER_012": +0.3,
+    "KL_TOWER_013": -0.8,
+    "KL_TOWER_014": +1.0,
+    "KL_TOWER_015": -3.0,
 }
 
+# Global XGBoost model cache
+_MODEL_CACHE = None
 
-def get_tower_timeseries(df: pd.DataFrame, tower_id: str) -> pd.DataFrame:
+def get_xgb_model():
+    """Loads and caches trained XGBoost model binary."""
+    global _MODEL_CACHE
+    if _MODEL_CACHE is None:
+        model_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models", "towercool_xgb_model.pkl"))
+        if os.path.exists(model_path):
+            try:
+                with open(model_path, "rb") as f:
+                    _MODEL_CACHE = pickle.load(f)
+            except Exception as e:
+                print(f"Error loading XGBoost model: {e}")
+    return _MODEL_CACHE
+
+
+def fetch_live_open_meteo_weather(lat: float, lon: float):
     """
-    Returns time-series dataframe for the given tower_id by applying its temperature offset.
+    Fetches real-time 48h hourly forecast from Open-Meteo REST API for a specific lat/lon.
+    Returns DataFrame with ['datetime', 'ambient_temp_c', 'surface_heat_c', 'hour_of_day', 'day_of_week'].
+    """
+    try:
+        url = (
+            f"https://api.open-meteo.com/v1/forecast"
+            f"?latitude={lat}&longitude={lon}"
+            f"&hourly=temperature_2m,soil_temperature_0cm"
+            f"&timezone=Asia%2FKuala_Lumpur&forecast_days=2"
+        )
+        res = requests.get(url, timeout=5)
+        if res.status_code == 200:
+            data = res.json()
+            hourly = data.get("hourly", {})
+            times = hourly.get("time", [])
+            temps = hourly.get("temperature_2m", [])
+            soils = hourly.get("soil_temperature_0cm", [])
+            records = []
+            for t, temp, soil in zip(times, temps, soils):
+                dt = pd.to_datetime(t)
+                if soil is None or (isinstance(soil, float) and math.isnan(soil)):
+                    soil = temp + 2.1
+                records.append({
+                    "datetime":       dt,
+                    "ambient_temp_c": float(temp),
+                    "surface_heat_c": float(soil),
+                    "hour_of_day":    int(dt.hour),
+                    "day_of_week":    int(dt.dayofweek),
+                    "traffic_load":   0.5,
+                })
+            return pd.DataFrame(records)
+    except Exception as e:
+        print(f"Open-Meteo fetch failed for ({lat},{lon}): {e}")
+    return None
+
+
+def fetch_all_towers_weather() -> dict:
+    """
+    Fetches live weather for ALL 15 towers in parallel using their exact lat/lon.
+    Returns dict: {tower_id: DataFrame} — one weather DataFrame per tower.
+    Each DataFrame is the real microclimate data at that tower's physical location.
+    """
+    results = {}
+
+    def _fetch(tower_id, meta):
+        df = fetch_live_open_meteo_weather(meta["lat"], meta["lon"])
+        return tower_id, df
+
+    with ThreadPoolExecutor(max_workers=15) as executor:
+        futures = {
+            executor.submit(_fetch, tid, meta): tid
+            for tid, meta in TOWER_REGISTRY.items()
+        }
+        for future in as_completed(futures):
+            tid, weather_df = future.result()
+            if weather_df is not None:
+                results[tid] = weather_df
+
+    return results
+
+
+def generate_site_traffic_profile(tower_id: str, hour: int, day_of_week: int, anomaly_surge: float = 0.0) -> float:
+    """
+    Generates realistic 3GPP diurnal telecommunications traffic load (0.05 to 1.0)
+    tailored by site classification (Commercial, Residential, Transit/Tech).
+    """
+    is_weekend = day_of_week >= 5
+    meta = TOWER_REGISTRY.get(tower_id, {})
+    name = meta.get("name", "")
+
+    # Profile classification
+    if "Bukit Bintang" in name or "Bangsar" in name or "Chow Kit" in name or "Mont Kiara" in name:
+        # Commercial / Business Peak
+        base = 0.25 + 0.45 * (1.0 if 9 <= hour <= 18 else 0.35) + 0.15 * math.sin((hour - 8) * math.pi / 12)
+    elif "Petaling" in name or "Cheras" in name or "Ampang" in name or "Damansara" in name:
+        # Residential Evening Streaming Peak
+        if 19 <= hour <= 23:
+            base = 0.78 + 0.12 * math.sin((hour - 19) * math.pi / 4)
+        elif 7 <= hour <= 9:
+            base = 0.50
+        else:
+            base = 0.25 + 0.30 * math.sin(hour * math.pi / 24)
+    else:
+        # Tech / Industrial / Corridor (Cyberjaya, Subang, Klang, Shah Alam, Rawang)
+        base = 0.30 + 0.40 * (1.0 if 8 <= hour <= 19 else 0.25)
+
+    if is_weekend:
+        base *= 0.85
+
+    load = min(1.0, max(0.05, base + anomaly_surge))
+    return round(load, 4)
+
+
+def get_tower_timeseries(df: pd.DataFrame, tower_id: str, anomaly_surge: float = 0.0) -> pd.DataFrame:
+    """
+    Computes genuine time-series predictions for tower_id across all hours using XGBoost model.
     """
     tower_df = df.copy()
-    offset = TOWER_TEMP_OFFSETS.get(tower_id, 0.0)
-    tower_df["predicted_internal_temp"] = (tower_df["predicted_internal_temp"] + offset).round(2)
+    model = get_xgb_model()
+    meta = TOWER_REGISTRY.get(tower_id, {"building_density": 0.75, "elevation_m": 50})
+    density = meta["building_density"]
+    elevation = meta["elevation_m"]
+
+    # Calculate site-specific microclimate features
+    tower_df["ambient_site_c"] = tower_df["ambient_temp_c"] - 0.0065 * (elevation - 68.0)
+    tower_df["surface_site_c"] = tower_df["surface_heat_c"] + 2.5 * (density - 0.70)
+    
+    # Generate site traffic profile per hour
+    traffic_loads = [
+        generate_site_traffic_profile(tower_id, int(row["hour_of_day"]), int(row["day_of_week"]), anomaly_surge)
+        for _, row in tower_df.iterrows()
+    ]
+    tower_df["traffic_load"] = traffic_loads
+
+    if model is not None:
+        X = pd.DataFrame({
+            "ambient_temp_c": tower_df["ambient_site_c"],
+            "surface_heat_c": tower_df["surface_site_c"],
+            "hour_of_day":    tower_df["hour_of_day"],
+            "day_of_week":    tower_df["day_of_week"],
+            "traffic_load":   tower_df["traffic_load"],
+        })
+        preds = model.predict(X)
+        tower_df["predicted_internal_temp"] = np.round(preds, 2)
+    else:
+        offset = TOWER_TEMP_OFFSETS.get(tower_id, 0.0)
+        tower_df["predicted_internal_temp"] = (tower_df["predicted_internal_temp"] + offset).round(2)
+
     tower_df["tower_id"] = tower_id
     return tower_df
 
@@ -100,35 +326,48 @@ def get_precooling_recommendation(temp: float, hour: int) -> str:
         return "✅ Nominal — no pre-cooling required"
 
 
-def build_tower_summary(df: pd.DataFrame) -> pd.DataFrame:
+def build_tower_summary(
+    df: pd.DataFrame,
+    anomaly_surge: float = 0.0,
+    live_weather_map: dict = None,
+) -> pd.DataFrame:
     """
-    Builds a per-tower summary row (latest predicted temp) for all 5 towers.
-    Uses KL_TOWER_001 real data + synthetic offsets for the remaining towers.
+    Builds a per-tower summary using XGBoost model inference.
+    If live_weather_map is provided (dict of tower_id -> DataFrame from Open-Meteo),
+    each tower uses its own real-time weather from its exact coordinates.
+    Otherwise, falls back to shared historical df.
     """
-    # Get the latest reading from real data
-    latest_real = df.sort_values("datetime").iloc[-1]
-    base_temp   = float(latest_real["predicted_internal_temp"])
-    base_hour   = int(latest_real["hour_of_day"])
+    # Use any available df to get current hour
+    base_df = next(iter(live_weather_map.values())) if live_weather_map else df
+    base_hour = int(base_df.sort_values("datetime").iloc[-1]["hour_of_day"])
 
     rows = []
     for tower_id, meta in TOWER_REGISTRY.items():
-        offset   = TOWER_TEMP_OFFSETS[tower_id]
-        pred_temp = round(base_temp + offset, 2)
+        # Pick the per-tower live weather if available, else shared historical df
+        source_df = (
+            live_weather_map[tower_id]
+            if (live_weather_map and tower_id in live_weather_map)
+            else df
+        )
+        tower_ts  = get_tower_timeseries(source_df, tower_id, anomaly_surge)
+        latest_row = tower_ts.sort_values("datetime").iloc[-1]
+        pred_temp  = float(latest_row["predicted_internal_temp"])
+
         risk_label, color, emoji = get_risk_level(pred_temp)
         recommendation = get_precooling_recommendation(pred_temp, base_hour)
         rows.append({
-            "tower_id":           tower_id,
-            "name":               meta["name"],
-            "lat":                meta["lat"],
-            "lon":                meta["lon"],
-            "building_density":   meta["building_density"],
-            "elevation_m":        meta["elevation_m"],
-            "predicted_temp_c":   pred_temp,
-            "risk_label":         risk_label,
-            "risk_color":         color,
-            "risk_emoji":         emoji,
-            "recommendation":     recommendation,
-            "hour":               base_hour,
+            "tower_id":         tower_id,
+            "name":             meta["name"],
+            "lat":              meta["lat"],
+            "lon":              meta["lon"],
+            "building_density": meta["building_density"],
+            "elevation_m":      meta["elevation_m"],
+            "predicted_temp_c": pred_temp,
+            "risk_label":       risk_label,
+            "risk_color":       color,
+            "risk_emoji":       emoji,
+            "recommendation":   recommendation,
+            "hour":             base_hour,
         })
     return pd.DataFrame(rows)
 
@@ -137,10 +376,10 @@ def build_folium_map(tower_df: pd.DataFrame) -> folium.Map:
     """
     Builds and returns a Folium map with color-coded tower pins and popups.
     """
-    # Centre on KL
+    # Centre on Greater KL / Klang Valley
     m = folium.Map(
-        location=[3.1200, 101.6700],
-        zoom_start=11,
+        location=[3.1200, 101.6500],
+        zoom_start=10,
         tiles="CartoDB dark_matter",
     )
 
