@@ -34,4 +34,71 @@ In dense ASEAN metropolitan environments, surrounding concrete traps heat overni
 ## 🎯 Primary Value & Impact
 * **15%–25%** direct HVAC electricity consumption savings.
 * **0** daytime thermal throttling network downtime events.
+* **15%–25%** direct HVAC electricity consumption savings.
+* **0** daytime thermal throttling network downtime events.
 * **40%** extension in backup battery lifespans by preventing prolonged exposure above 30°C.
+
+---
+
+## 🛠️ Local Development Setup
+
+### Prerequisites
+* Python 3.10 or higher
+* Git
+
+### Step-by-Step Installation
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/YOUR_USERNAME/kkbigbig.git
+cd kkbigbig
+
+# 2. (Recommended) Create a virtual environment
+python -m venv venv
+venv\Scripts\activate        # Windows
+# source venv/bin/activate   # macOS / Linux
+
+# 3. Install all dependencies
+pip install -r requirements.txt
+
+# 4. Launch the dashboard
+streamlit run app/app.py
+```
+
+The dashboard will open automatically at **http://localhost:8501** in your browser.
+
+### Repository Structure
+
+```
+kkbigbig/
+├── app/
+│   ├── app.py              # Main Streamlit dashboard
+│   ├── map_utils.py        # Folium map helpers & tower registry
+│   ├── simulator.py        # Load-shifting & savings calculator logic
+│   └── .streamlit/
+│       └── config.toml     # Dark-mode theme config
+├── data/
+│   └── predicted_temperatures.csv   # ML model output
+├── models/
+│   └── towercool_xgb_model.pkl      # Trained XGBoost model
+├── notebooks/
+│   └── towercool_data.ipynb         # Data processing & model training
+├── streamlit_app.py        # Streamlit Cloud entry point
+├── requirements.txt
+├── README.md
+├── DOCUMENTATION.md
+├── REPORT.md
+└── TEAM_PLAN.md
+```
+
+---
+
+## ☁️ Streamlit Cloud Deployment
+
+1. Push this repository to GitHub (ensure it is **public** for judges to view).
+2. Go to [share.streamlit.io](https://share.streamlit.io) and log in with GitHub.
+3. Click **New App** → select this repository.
+4. Set **Main file path** to: `streamlit_app.py`
+5. Click **Deploy** — the app will be live within ~2 minutes.
+
+> ⚠️ **Security Note:** Ensure no API keys, passwords, or private tokens are committed to the repository before making it public.

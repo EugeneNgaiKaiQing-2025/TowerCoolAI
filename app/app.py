@@ -1,0 +1,387 @@
+"""
+app.py — TowerCool AI Interactive Dashboard
+Streamlit multi-section app with:
+  1. ASEAN 4D Thermal Risk Map (Folium)
+  2. Temperature Trend Analysis (Plotly)
+  3. Smart Traffic Load-Shifting Simulator
+  4. OPEX & Carbon Savings Calculator
+"""
+
+import sys
+import os
+
+# ── Path resolution — works both locally and on Streamlit Cloud ─────────────
+# Add BOTH the repo root (for `app.*` imports on Cloud)
+# AND the app/ dir itself (for direct `map_utils` imports when running locally)
+APP_DIR  = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.abspath(os.path.join(APP_DIR, ".."))
+for _p in (ROOT_DIR, APP_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import streamlit as st
+import pandas as pd
+import plotly.graph_objects as go
+import plotly.express as px
+from streamlit_folium import st_folium
+
+from map_utils import build_folium_map, build_tower_summary, get_risk_level
+from simulator import simulate_load_shift, calculate_savings, DEFAULT_RATE_RM, DEFAULT_SITE_KW
+
+# ── Page config ─────────────────────────────────────────────────────────────
+st.set_page_config(
+    page_title="TowerCool AI | Thermal Intelligence Dashboard",
+    page_icon="🗼",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+# ── Custom CSS ───────────────────────────────────────────────────────────────
+st.markdown("""
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap');
+
+    * { font-family: 'Inter', sans-serif; }
+
+    .stApp { background: #0A0E1A; }
+
+    /* Hero Banner */
+    .hero-banner {
+        background: linear-gradient(135deg, #0A0E1A 0%, #0d1f3c 50%, #0A0E1A 100%);
+        border: 1px solid rgba(0,212,255,0.25);
+        border-radius: 16px;
+        padding: 32px 40px;
+        margin-bottom: 28px;
+        position: relative;
+        overflow: hidden;
+    }
+    .hero-banner::before {
+        content: '';
+        position: absolute;
+        top: -50%; left: -50%;
+        width: 200%; height: 200%;
+        background: radial-gradient(circle at 60% 40%, rgba(0,212,255,0.07) 0%, transparent 60%);
+    }
+    .hero-title {
+        font-size: 2.4rem; font-weight: 800; margin: 0;
+        background: linear-gradient(90deg, #00D4FF, #7B61FF);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero-subtitle {
+        font-size: 1rem; color: #94a3b8; margin-top: 6px;
+    }
+
+    /* Metric cards */
+    .metric-card {
+        background: #111827;
+        border: 1px solid rgba(0,212,255,0.2);
+        border-radius: 12px;
+        padding: 20px 24px;
+        text-align: center;
+    }
+    .metric-value { font-size: 2rem; font-weight: 700; color: #00D4FF; }
+    .metric-label { font-size: 0.85rem; color: #94a3b8; margin-top: 4px; }
+
+    /* Section headers */
+    .section-header {
+        font-size: 1.3rem; font-weight: 700;
+        color: #E2E8F0; margin: 8px 0 16px;
+        padding-bottom: 8px;
+        border-bottom: 2px solid rgba(0,212,255,0.3);
+    }
+
+    /* Risk badges */
+    .badge-green  { background:#052e16; color:#22c55e; border:1px solid #22c55e; border-radius:8px; padding:4px 12px; font-weight:600; font-size:0.9rem; }
+    .badge-yellow { background:#1c1008; color:#f59e0b; border:1px solid #f59e0b; border-radius:8px; padding:4px 12px; font-weight:600; font-size:0.9rem; }
+    .badge-red    { background:#1c0a0a; color:#ef4444; border:1px solid #ef4444; border-radius:8px; padding:4px 12px; font-weight:600; font-size:0.9rem; }
+
+    /* Result card */
+    .result-card {
+        background: linear-gradient(135deg, #111827, #0d1f3c);
+        border: 1px solid rgba(0,212,255,0.3);
+        border-radius: 14px;
+        padding: 24px;
+        margin-top: 16px;
+    }
+    .result-value { font-size: 1.8rem; font-weight: 700; color: #00D4FF; }
+    .result-label { font-size: 0.85rem; color: #94a3b8; }
+
+    /* Streamlit overrides */
+    .stSlider > div > div { color: #00D4FF; }
+    div[data-testid="metric-container"] {
+        background: #111827;
+        border: 1px solid rgba(0,212,255,0.2);
+        border-radius: 12px;
+        padding: 16px;
+    }
+    div[data-testid="stSidebar"] { background: #080C18 !important; }
+</style>
+""", unsafe_allow_html=True)
+
+
+# ── Load Data ────────────────────────────────────────────────────────────────
+@st.cache_data
+def load_data():
+    data_path = os.path.join(ROOT_DIR, "data", "predicted_temperatures.csv")
+    df = pd.read_csv(data_path, parse_dates=["datetime"])
+    df = df.sort_values("datetime").reset_index(drop=True)
+    return df
+
+df = load_data()
+tower_summary_df = build_tower_summary(df)
+
+# Latest stats for KL_TOWER_001
+latest = df.iloc[-1]
+current_temp   = float(latest["predicted_internal_temp"])
+current_hour   = int(latest["hour_of_day"])
+risk_label, risk_color, risk_emoji = get_risk_level(current_temp)
+
+# ── Sidebar ──────────────────────────────────────────────────────────────────
+with st.sidebar:
+    st.markdown("## 🗼 TowerCool AI")
+    st.markdown("**Spatial Thermal Intelligence**  \nfor Base Station Energy Optimization")
+    st.divider()
+    st.markdown("### 📍 Monitored Sites")
+    for _, row in tower_summary_df.iterrows():
+        badge_class = (
+            "badge-green"  if row["risk_label"] == "Low Risk"      else
+            "badge-yellow" if row["risk_label"] == "Moderate Risk"  else
+            "badge-red"
+        )
+        st.markdown(
+            f"**{row['tower_id']}**  \n"
+            f"<span class='{badge_class}'>{row['risk_emoji']} {row['risk_label']}</span>  \n"
+            f"🌡️ {row['predicted_temp_c']}°C",
+            unsafe_allow_html=True,
+        )
+        st.markdown("")
+    st.divider()
+    st.caption("Data: Landsat-8/9 LST · ERA5 · OSM  \nModel: XGBoost · R² > 0.85 · MAE < 1.2°C")
+
+
+# ── Hero Banner ──────────────────────────────────────────────────────────────
+st.markdown("""
+<div class="hero-banner">
+    <h1 class="hero-title">🗼 TowerCool AI</h1>
+    <p class="hero-subtitle">
+        ASEAN Spatial Thermal & Microclimate Intelligence — Predictive HVAC Optimization for 5G Base Stations
+    </p>
+</div>
+""", unsafe_allow_html=True)
+
+# ── KPI Strip ────────────────────────────────────────────────────────────────
+k1, k2, k3, k4 = st.columns(4)
+with k1:
+    st.metric("🏙️ Monitored Towers", len(tower_summary_df))
+with k2:
+    extreme = (tower_summary_df["risk_label"] == "Extreme Risk").sum()
+    st.metric("🔴 Extreme Risk Sites", int(extreme))
+with k3:
+    st.metric("🌡️ Max Predicted Temp", f"{tower_summary_df['predicted_temp_c'].max():.1f}°C")
+with k4:
+    st.metric("📡 Forecast Horizon", "6–12 Hours")
+
+st.markdown("<br>", unsafe_allow_html=True)
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SECTION 1 — ASEAN 4D Thermal Risk Map
+# ═══════════════════════════════════════════════════════════════════════════
+st.markdown('<p class="section-header">🗺️ ASEAN 4D Thermal Risk Map</p>', unsafe_allow_html=True)
+st.caption("Color-coded thermal vulnerability pins. Click any tower for details and pre-cooling recommendations.")
+
+folium_map = build_folium_map(tower_summary_df)
+st_folium(folium_map, width=None, height=500, returned_objects=[])
+
+st.markdown("<br>", unsafe_allow_html=True)
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SECTION 2 — Temperature Trend Chart
+# ═══════════════════════════════════════════════════════════════════════════
+st.markdown('<p class="section-header">📈 Predicted Internal Temperature Trend — KL_TOWER_001</p>', unsafe_allow_html=True)
+
+# Add risk zone colour bands
+fig = go.Figure()
+
+# Risk zone fills
+fig.add_hrect(y0=35, y1=45, fillcolor="rgba(239,68,68,0.08)",  line_width=0, annotation_text="Extreme Risk ≥35°C", annotation_position="top right")
+fig.add_hrect(y0=30, y1=35, fillcolor="rgba(245,158,11,0.08)", line_width=0, annotation_text="Moderate 30–35°C",  annotation_position="top right")
+fig.add_hrect(y0=0,  y1=30, fillcolor="rgba(34,197,94,0.05)",  line_width=0)
+
+# Threshold lines
+fig.add_hline(y=35, line_color="#ef4444", line_dash="dash", line_width=1, opacity=0.5)
+fig.add_hline(y=30, line_color="#f59e0b", line_dash="dash", line_width=1, opacity=0.5)
+
+# Ambient temperature (secondary)
+fig.add_trace(go.Scatter(
+    x=df["datetime"], y=df["ambient_temp_c"],
+    name="Ambient Temp (°C)", mode="lines",
+    line=dict(color="#7B61FF", width=1.5, dash="dot"),
+    opacity=0.6,
+))
+
+# Predicted internal temp (primary)
+fig.add_trace(go.Scatter(
+    x=df["datetime"], y=df["predicted_internal_temp"],
+    name="Predicted Internal Temp (°C)", mode="lines+markers",
+    line=dict(color="#00D4FF", width=2.5),
+    marker=dict(size=4, color="#00D4FF"),
+    fill="tonexty",
+    fillcolor="rgba(0,212,255,0.05)",
+))
+
+fig.update_layout(
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="rgba(17,24,39,0.6)",
+    font=dict(color="#E2E8F0", family="Inter"),
+    legend=dict(bgcolor="rgba(0,0,0,0)", bordercolor="rgba(0,212,255,0.2)", borderwidth=1),
+    xaxis=dict(gridcolor="rgba(255,255,255,0.05)", title="Date / Time"),
+    yaxis=dict(gridcolor="rgba(255,255,255,0.05)", title="Temperature (°C)", range=[22, 42]),
+    hovermode="x unified",
+    height=380,
+    margin=dict(l=10, r=10, t=20, b=10),
+)
+st.plotly_chart(fig, use_container_width=True)
+
+st.markdown("<br>", unsafe_allow_html=True)
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SECTION 3 — Smart Traffic Load-Shifting Simulator
+# ═══════════════════════════════════════════════════════════════════════════
+st.markdown('<p class="section-header">🔄 Smart Traffic Load-Shifting Simulator</p>', unsafe_allow_html=True)
+st.caption(
+    "Simulate transferring network traffic load to adjacent cooler towers. "
+    "Each 1% load shift reduces internal shelter temperature by ~0.04°C."
+)
+
+sim_col1, sim_col2 = st.columns([1, 1], gap="large")
+
+with sim_col1:
+    st.markdown("**Select Target Tower**")
+    selected_tower_id = st.selectbox(
+        "Tower", tower_summary_df["tower_id"].tolist(), label_visibility="collapsed"
+    )
+    selected_row = tower_summary_df[tower_summary_df["tower_id"] == selected_tower_id].iloc[0]
+    selected_temp = float(selected_row["predicted_temp_c"])
+    _, _, sel_emoji = get_risk_level(selected_temp)
+
+    st.markdown(f"**Current Predicted Temp:** `{selected_temp}°C` {sel_emoji}")
+    st.markdown(f"**Risk Level:** {selected_row['risk_emoji']} {selected_row['risk_label']}")
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    load_shift_pct = st.slider(
+        "📡 Traffic Load to Transfer (%)",
+        min_value=0, max_value=30, value=10, step=1,
+        help="Max 30% — limited by adjacent tower radio capacity"
+    )
+
+with sim_col2:
+    sim_result = simulate_load_shift(selected_temp, load_shift_pct)
+
+    badge_class = (
+        "badge-green"  if sim_result["new_risk"] == "Low Risk"     else
+        "badge-yellow" if sim_result["new_risk"] == "Moderate Risk" else
+        "badge-red"
+    )
+
+    st.markdown(f"""
+    <div class="result-card">
+        <p style="color:#94a3b8; margin:0 0 12px; font-size:0.85rem;">SIMULATION RESULT</p>
+        <p style="margin:0 0 4px; color:#E2E8F0;">Temperature After Load Shift</p>
+        <p class="result-value">{sim_result['new_temp_c']}°C</p>
+        <p style="color:#22c55e; font-size:0.95rem; margin:4px 0;">
+            ▼ {sim_result['temp_drop_c']}°C reduction
+        </p>
+        <hr style="border-color:rgba(0,212,255,0.15); margin:12px 0;">
+        <p style="margin:0 0 6px; color:#94a3b8; font-size:0.85rem;">New Risk Classification</p>
+        <span class="{badge_class}">{sim_result['new_risk_emoji']} {sim_result['new_risk']}</span>
+        <br><br>
+        <p style="margin:0; font-size:0.85rem; color:#94a3b8;">
+            Transferring <b style="color:#00D4FF">{load_shift_pct}%</b> of traffic load
+            to adjacent cooler towers reduces equipment heat output and internal temperature.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+
+st.markdown("<br>", unsafe_allow_html=True)
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SECTION 4 — OPEX & Carbon Savings Calculator
+# ═══════════════════════════════════════════════════════════════════════════
+st.markdown('<p class="section-header">💰 OPEX & Carbon Savings Calculator</p>', unsafe_allow_html=True)
+st.caption("Estimate monthly and annual electricity cost savings and Scope 2 CO₂ emissions offset.")
+
+calc_col1, calc_col2 = st.columns([1, 1], gap="large")
+
+with calc_col1:
+    st.markdown("**Configure Your Network**")
+    num_towers = st.number_input(
+        "Number of Cell Sites", min_value=1, max_value=10000, value=50, step=1
+    )
+    site_power_kw = st.number_input(
+        "Site Power Draw (kW per site)", min_value=1.0, max_value=50.0,
+        value=DEFAULT_SITE_KW, step=0.5
+    )
+    savings_pct = st.slider(
+        "Expected HVAC Savings (%)", min_value=10, max_value=30, value=20, step=1,
+        help="TowerCool AI typically achieves 15–25% HVAC energy reduction"
+    ) / 100
+    rate_rm = st.number_input(
+        "Electricity Tariff (RM/kWh)", min_value=0.10, max_value=1.50,
+        value=DEFAULT_RATE_RM, step=0.001, format="%.3f"
+    )
+
+with calc_col2:
+    result = calculate_savings(
+        num_towers=int(num_towers),
+        site_power_kw=float(site_power_kw),
+        savings_pct=float(savings_pct),
+        rate_rm_per_kwh=float(rate_rm),
+    )
+
+    st.markdown(f"""
+    <div class="result-card">
+        <p style="color:#94a3b8; margin:0 0 16px; font-size:0.85rem;">📊 MONTHLY SAVINGS ESTIMATE</p>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+            <div>
+                <p class="result-value">RM {result['rm_saved_monthly']:,.0f}</p>
+                <p class="result-label">Cost Savings / Month</p>
+            </div>
+            <div>
+                <p class="result-value" style="color:#22c55e;">{result['co2_ton_saved_monthly']:.1f} t</p>
+                <p class="result-label">CO₂ Offset / Month</p>
+            </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+            <div>
+                <p class="result-value" style="color:#7B61FF;">{result['saved_kwh_total']:,.0f}</p>
+                <p class="result-label">kWh Saved / Month</p>
+            </div>
+            <div>
+                <p class="result-value" style="color:#f59e0b;">USD {result['usd_saved_monthly']:,.0f}</p>
+                <p class="result-label">USD Equivalent / Month</p>
+            </div>
+        </div>
+        <hr style="border-color:rgba(0,212,255,0.15); margin:12px 0;">
+        <p style="color:#94a3b8; margin:0 0 8px; font-size:0.85rem;">📅 ANNUALIZED IMPACT</p>
+        <p style="margin:0; font-size:1rem; color:#E2E8F0;">
+            <b style="color:#00D4FF">RM {result['annual_rm_saved']:,.0f}</b> saved &nbsp;|&nbsp;
+            <b style="color:#22c55e">{result['annual_co2_ton_saved']:.1f} metric tons</b> CO₂ offset
+        </p>
+        <p style="margin:6px 0 0; font-size:0.8rem; color:#64748b;">
+            Across {num_towers} sites · {int(savings_pct*100)}% HVAC reduction · RM{rate_rm:.3f}/kWh tariff
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+
+st.markdown("<br>", unsafe_allow_html=True)
+
+# ── Footer ───────────────────────────────────────────────────────────────────
+st.markdown("""
+<div style="text-align:center; padding:20px; border-top:1px solid rgba(0,212,255,0.15); margin-top:16px;">
+    <p style="color:#475569; font-size:0.8rem; margin:0;">
+        TowerCool AI · Team KKBig · Hackathon 2026 &nbsp;|&nbsp;
+        Data: Landsat-8/9 · ERA5 · OSM &nbsp;|&nbsp;
+        Model: XGBoost · MAE &lt; 1.2°C · R² &gt; 0.85
+    </p>
+</div>
+""", unsafe_allow_html=True)
