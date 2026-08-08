@@ -21,7 +21,7 @@ DEFAULT_SITE_KW        = 8.5         # Typical BTS site power draw (kW)
 
 # Risk thresholds (mirrors map_utils — duplicated here to avoid circular imports)
 RISK_LOW_MAX  = 30.0
-RISK_MOD_MAX  = 34.0
+RISK_MOD_MAX  = 35.0
 
 
 def _get_risk_level(temp: float) -> tuple:
