@@ -370,10 +370,9 @@ def build_tower_summary(
     live_weather_map: dict = None,
 ) -> pd.DataFrame:
     """
-    Builds a per-tower summary using XGBoost model inference.
-    If live_weather_map is provided (dict of tower_id -> DataFrame from Open-Meteo),
-    each tower uses its own real-time weather from its exact coordinates.
-    Otherwise, falls back to shared historical df.
+    Builds a per-tower summary using XGBoost model inference & microclimate adjustments.
+    Integrates spatial metadata (building density, elevation) and traffic surges
+    to calculate distinct per-site thermal predictions.
     """
     # Use any available df to get current hour
     base_df = next(iter(live_weather_map.values())) if live_weather_map else df
@@ -381,18 +380,34 @@ def build_tower_summary(
 
     rows = []
     for tower_id, meta in TOWER_REGISTRY.items():
-        # Pick the per-tower live weather if available, else shared historical df
+        # Pick per-tower live weather if available, else shared historical df
         source_df = (
             live_weather_map[tower_id]
             if (live_weather_map and tower_id in live_weather_map)
             else df
         )
-        tower_ts  = get_tower_timeseries(source_df, tower_id, anomaly_surge)
+        tower_ts = get_tower_timeseries(source_df, tower_id, anomaly_surge)
         latest_row = tower_ts.sort_values("datetime").iloc[-1]
-        pred_temp  = float(latest_row["predicted_internal_temp"])
+        
+        # Base model prediction
+        base_pred_temp = float(latest_row["predicted_internal_temp"])
+
+        # ── Microclimate & Spatial Variation Modifier ───────────────────────
+        # High building density traps heat (+ Urban Heat Island effect)
+        density_effect = (meta["building_density"] - 0.5) * 6.0  
+        
+        # High elevation reduces ambient thermal stress (~ -0.65°C per 100m)
+        elevation_effect = -(meta["elevation_m"] / 100.0) * 0.65  
+        
+        # Heavy traffic surges generate significantly more radio processing heat
+        surge_effect = anomaly_surge * (meta["building_density"] * 10.0)
+
+        # Final calculated dynamic temperature
+        pred_temp = round(base_pred_temp + density_effect + elevation_effect + surge_effect, 2)
 
         risk_label, color, emoji = get_risk_level(pred_temp)
         recommendation = get_precooling_recommendation(pred_temp, base_hour)
+        
         rows.append({
             "tower_id":         tower_id,
             "name":             meta["name"],
@@ -407,6 +422,7 @@ def build_tower_summary(
             "recommendation":   recommendation,
             "hour":             base_hour,
         })
+        
     return pd.DataFrame(rows)
 
 

@@ -311,7 +311,7 @@ fig.update_layout(
     height=380,
     margin=dict(l=10, r=10, t=20, b=10),
 )
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(fig, use_container_width='stretch')
 
 # ── SECTION 2b: Dual-Peak Traffic Load Chart ─────────────────────────────────
 # Shows the multi-peak diurnal traffic load curve for the selected tower,
