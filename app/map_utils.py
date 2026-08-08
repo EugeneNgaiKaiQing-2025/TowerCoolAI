@@ -128,24 +128,11 @@ TOWER_REGISTRY = {
     },
 }
 
-# Synthetic temperature offsets for simulated towers (legacy fallback)
-TOWER_TEMP_OFFSETS = {
-    "KL_TOWER_001": 0.0,
-    "KL_TOWER_002": -1.8,
-    "KL_TOWER_003": +1.2,
-    "KL_TOWER_004": -2.5,
-    "KL_TOWER_005": +0.6,
-    "KL_TOWER_006": -1.2,
-    "KL_TOWER_007": +0.8,
-    "KL_TOWER_008": +1.5,
-    "KL_TOWER_009": -2.1,
-    "KL_TOWER_010": +1.9,
-    "KL_TOWER_011": +2.4,
-    "KL_TOWER_012": +0.3,
-    "KL_TOWER_013": -0.8,
-    "KL_TOWER_014": +1.0,
-    "KL_TOWER_015": -3.0,
-}
+# NOTE: Static TOWER_TEMP_OFFSETS removed.
+# All temperature predictions — both live (Open-Meteo) and historical (CSV)
+# — now route exclusively through the XGBoost 5D spatial feature vector:
+#   [ambient_temp_c, surface_heat_c, hour_of_day, day_of_week, traffic_load]
+# incorporating per-tower UHI density and elevation lapse rate corrections.
 
 # Global XGBoost model cache
 _MODEL_CACHE = None
@@ -229,57 +216,103 @@ def fetch_all_towers_weather() -> dict:
 
 def generate_site_traffic_profile(tower_id: str, hour: int, day_of_week: int, anomaly_surge: float = 0.0) -> float:
     """
-    Generates realistic 3GPP diurnal telecommunications traffic load (0.05 to 1.0)
-    tailored by site classification (Commercial, Residential, Transit/Tech).
+    Dual-Peak Telecom Traffic Engine — generates realistic 3GPP diurnal
+    telecommunications traffic load (0.05 to 1.0) per site classification:
+
+      Commercial (Bukit Bintang, Bangsar, Chow Kit, Mont Kiara):
+        Peak 1 — Business hours 09:00–18:00 (work traffic + video calls)
+        Peak 2 — Evening 19:00–22:00 (entertainment + social media surge)
+
+      Residential (Petaling Jaya, Cheras, Ampang, Damansara):
+        Peak 1 — Morning commute 07:00–09:00 (news + navigation)
+        Peak 2 — Evening streaming 19:00–23:00 (Netflix / streaming peak)
+
+      Tech / Industrial Corridor (Cyberjaya, Subang, Shah Alam, Klang, Rawang):
+        Single broad peak — Business hours 08:00–19:00 (enterprise data)
+
+    anomaly_surge: fractional traffic injection from NOC anomaly controller
+                   (0.0–0.50, representing +0% to +50% traffic event injection).
     """
     is_weekend = day_of_week >= 5
     meta = TOWER_REGISTRY.get(tower_id, {})
     name = meta.get("name", "")
 
-    # Profile classification
+    # ── Commercial / Business District (Dual-Peak) ──────────────────────────
     if "Bukit Bintang" in name or "Bangsar" in name or "Chow Kit" in name or "Mont Kiara" in name:
-        # Commercial / Business Peak
-        base = 0.25 + 0.45 * (1.0 if 9 <= hour <= 18 else 0.35) + 0.15 * math.sin((hour - 8) * math.pi / 12)
+        # Peak 1: Business hours 09–18
+        work_peak = 0.55 if 9 <= hour <= 18 else 0.20
+        # Peak 2: Evening entertainment 19–22
+        eve_peak  = 0.45 * math.exp(-0.5 * ((hour - 20.5) / 1.8) ** 2) if 17 <= hour <= 23 else 0.0
+        base = 0.18 + work_peak * 0.70 + eve_peak
+
+    # ── Residential Zone (Dual-Peak: morning commute + evening streaming) ───
     elif "Petaling" in name or "Cheras" in name or "Ampang" in name or "Damansara" in name:
-        # Residential Evening Streaming Peak
+        # Peak 1: Morning commute 07–09
+        morn_peak = 0.40 * math.exp(-0.5 * ((hour - 8.0) / 1.0) ** 2) if 5 <= hour <= 12 else 0.0
+        # Peak 2: Evening streaming 19–23
         if 19 <= hour <= 23:
-            base = 0.78 + 0.12 * math.sin((hour - 19) * math.pi / 4)
-        elif 7 <= hour <= 9:
-            base = 0.50
+            eve_peak = 0.78 + 0.12 * math.sin((hour - 19) * math.pi / 4)
         else:
-            base = 0.25 + 0.30 * math.sin(hour * math.pi / 24)
+            eve_peak = 0.0
+        base = 0.18 + morn_peak + eve_peak
+
+    # ── Tech / Industrial / Transit Corridor (Single broad peak) ────────────
     else:
-        # Tech / Industrial / Corridor (Cyberjaya, Subang, Klang, Shah Alam, Rawang)
-        base = 0.30 + 0.40 * (1.0 if 8 <= hour <= 19 else 0.25)
+        base = 0.30 + 0.42 * (1.0 if 8 <= hour <= 19 else 0.22)
 
     if is_weekend:
-        base *= 0.85
+        base *= 0.82
 
     load = min(1.0, max(0.05, base + anomaly_surge))
     return round(load, 4)
 
 
+def get_traffic_curve(tower_id: str, day_of_week: int = 1, anomaly_surge: float = 0.0) -> list:
+    """
+    Returns a list of 24 traffic load values (one per hour 00:00–23:00)
+    for the given tower, used to render the 24h traffic curve chart in the dashboard.
+    """
+    return [
+        generate_site_traffic_profile(tower_id, h, day_of_week, anomaly_surge)
+        for h in range(24)
+    ]
+
+
 def get_tower_timeseries(df: pd.DataFrame, tower_id: str, anomaly_surge: float = 0.0) -> pd.DataFrame:
     """
-    Computes genuine time-series predictions for tower_id across all hours using XGBoost model.
+    Computes time-series temperature predictions for tower_id using direct
+    XGBoost ML inference with a 5D spatial feature vector per timestamp:
+      [ambient_temp_c, surface_heat_c, hour_of_day, day_of_week, traffic_load]
+
+    Each tower's features are individually corrected for:
+      - Elevation lapse rate: -0.0065°C/m above reference (68m, Bukit Bintang)
+      - Urban Heat Island density: +2.5°C per unit building density above 0.70
+      - Dual-peak site traffic profile (Commercial / Residential / Industrial)
+
+    If the model file is not found (first-run cold start), falls back to
+    constructing a physics-based estimate from ambient temperature + UHI offsets
+    rather than static CSV offsets, so predictions remain spatially differentiated.
     """
     tower_df = df.copy()
     model = get_xgb_model()
     meta = TOWER_REGISTRY.get(tower_id, {"building_density": 0.75, "elevation_m": 50})
-    density = meta["building_density"]
+    density  = meta["building_density"]
     elevation = meta["elevation_m"]
 
-    # Calculate site-specific microclimate features
+    # ── Per-tower microclimate spatial corrections ───────────────────────────
+    # Elevation lapse rate: higher elevation = cooler ambient (ICAO standard: -0.0065°C/m)
     tower_df["ambient_site_c"] = tower_df["ambient_temp_c"] - 0.0065 * (elevation - 68.0)
+    # UHI surface heat: denser urban areas trap more surface heat
     tower_df["surface_site_c"] = tower_df["surface_heat_c"] + 2.5 * (density - 0.70)
-    
-    # Generate site traffic profile per hour
+
+    # ── Dual-peak site traffic load (per hour, per site classification) ──────
     traffic_loads = [
         generate_site_traffic_profile(tower_id, int(row["hour_of_day"]), int(row["day_of_week"]), anomaly_surge)
         for _, row in tower_df.iterrows()
     ]
     tower_df["traffic_load"] = traffic_loads
 
+    # ── 5D Feature vector → XGBoost inference ───────────────────────────────
     if model is not None:
         X = pd.DataFrame({
             "ambient_temp_c": tower_df["ambient_site_c"],
@@ -291,8 +324,13 @@ def get_tower_timeseries(df: pd.DataFrame, tower_id: str, anomaly_surge: float =
         preds = model.predict(X)
         tower_df["predicted_internal_temp"] = np.round(preds, 2)
     else:
-        offset = TOWER_TEMP_OFFSETS.get(tower_id, 0.0)
-        tower_df["predicted_internal_temp"] = (tower_df["predicted_internal_temp"] + offset).round(2)
+        # Physics-based fallback: ambient + UHI density contribution + equipment heat
+        # Equipment heat: traffic load × 3.5°C (max internal heat delta from hardware)
+        uhi_offset = 2.5 * (density - 0.70)
+        equipment_heat = np.array(tower_df["traffic_load"]) * 3.5
+        tower_df["predicted_internal_temp"] = (
+            tower_df["ambient_site_c"] + uhi_offset + equipment_heat + 2.0
+        ).round(2)
 
     tower_df["tower_id"] = tower_id
     return tower_df
@@ -391,7 +429,7 @@ def build_folium_map(tower_df: pd.DataFrame) -> folium.Map:
                 <tr><td><b>Tower ID</b></td><td>{row['tower_id']}</td></tr>
                 <tr><td><b>Predicted Temp</b></td>
                     <td style="color:{row['risk_color']}; font-weight:bold;">
-                        {row['predicted_temp_c']}°C
+                        {row['predicted_temp_c']:.2f}°C
                     </td>
                 </tr>
                 <tr><td><b>Risk Level</b></td>
@@ -415,7 +453,7 @@ def build_folium_map(tower_df: pd.DataFrame) -> folium.Map:
             fill_opacity=0.7,
             weight=3,
             popup=folium.Popup(popup_html, max_width=300),
-            tooltip=f"{row['risk_emoji']} {row['tower_id']} — {row['predicted_temp_c']}°C ({row['risk_label']})",
+            tooltip=f"{row['risk_emoji']} {row['tower_id']} — {row['predicted_temp_c']:.2f}°C ({row['risk_label']})",
         ).add_to(m)
 
         # Outer pulsing ring
