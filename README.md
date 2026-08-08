@@ -1,41 +1,56 @@
 # TowerCool AI: Spatial Thermal & Microclimate Intelligence for Base Station Energy Optimization
 
-**Team:** KKBig
-
-**Target Domain:** Sustainability (Green Infrastructure & Energy Optimization) & Efficiency  
+> **Team**: KKBig | **Members**: Eugene (ML Lead), Weizhong (Frontend & Dev Lead), Wuey Yong (Pitch & Product Lead)  
+> **Target Domain**: Green Infrastructure, GeoAI & Telecom Energy Optimization  
+> **Repository**: [KKBigBig Git / CollabHub Repository](https://github.com/YOUR_USERNAME/kkbigbig)
 
 ---
 
 ## 📌 Project Overview
-Cellular base stations rely on concrete equipment shelters containing heat-generating electronics (Baseband Units, 5G Active Antennas, and backup battery banks). Heavy industrial air conditioners (HVACs) account for **45% to 55%** of total cell site electricity consumption. Existing HVAC controls run on reactive thermostats that only cool *after* internal temperatures spike. 
 
-In dense ASEAN metropolitan environments, surrounding concrete traps heat overnight (**Urban Heat Island effect**), forcing HVACs to run 24/7 at peak power. This leads to massive power bills, thermal throttling (network slowdowns during heatwaves), and accelerated backup battery degradation.
+Cellular telecommunication base stations are the backbone of modern connectivity, housing high-power Baseband Units (BBUs), 5G Active Antenna Units (AAUs), and backup battery banks inside concrete equipment shelters. Industrial air conditioning units (HVACs) currently account for **45% to 55%** of a cell site's total electricity consumption. Existing HVAC management relies on **reactive mechanical thermostats** that only trigger cooling at maximum power *after* internal shelter temperatures spike above dangerous thresholds.
 
-**TowerCool AI** integrates multi-source satellite thermal imagery (Sentinel-3/Landsat LST), ERA5 microclimate weather forecasts, and OpenStreetMap urban density rasters to construct a **4D Spatial Feature Cube**. Using spatiotemporal machine learning (XGBoost/LightGBM), TowerCool AI predicts shelter thermal stress 6 to 12 hours in advance, triggering automated off-peak pre-cooling and simulated traffic load-shifting to curb peak grid energy draw.
+In tropical ASEAN urban centers (e.g., Greater Kuala Lumpur), dense concrete infrastructure traps daytime heat (**Urban Heat Island (UHI) effect**), forcing base station HVACs to operate continuously at peak grid electricity rates. This creates three critical industry pain points:
+1. **Exorbitant Energy OPEX**: Massive electricity bills driven by running air conditioners at full power during peak tariff daytime hours.
+2. **Network Thermal Throttling**: Equipment internal temperatures exceeding $35^\circ\text{C}$ trigger automated bandwidth throttling on 5G antennas to prevent permanent hardware melt-down, reducing overall network SLA quality.
+3. **Premature Battery Degradation**: Prolonged exposure to ambient shelter temperatures $>30^\circ\text{C}$ degrades lithium-ion backup batteries by up to **40%**, accelerating costly CAPEX replacements.
+
+### 💡 The TowerCool AI Solution
+
+**TowerCool AI** bridges spatial microclimate modeling and predictive telecom asset operations. By harmonizing multi-source satellite thermal imagery (Landsat-8/9 & Sentinel-3 LST), Copernicus ERA5 weather reanalysis, and OpenStreetMap (OSM) urban building density rasters into a **4D Spatial Feature Cube $(X, Y, Z, T)$**, TowerCool AI leverages spatiotemporal machine learning (`XGBoost` & `LightGBM`) to:
+* **Forecast Shelter Thermal Stress 6 to 12 Hours Ahead** ($R^2 \ge 0.85$, $\text{MAE} < 1.2^\circ\text{C}$).
+* **Automate Off-Peak Pre-Cooling**: Pre-cool shelter microclimates during low-tariff night/early morning hours to store thermal capacity before heatwaves hit.
+* **Simulate Dynamic Traffic Load-Shifting**: Transfer $10\% - 30\%$ network data traffic to adjacent cooler cell sites during extreme heat events, dropping internal equipment temperature by $3^\circ\text{C} - 5^\circ\text{C}$.
 
 ---
 
 ## 🚀 Key Features
-* **Interactive ASEAN 4D Thermal Risk Map:** Web-based spatial visualizer color-coding cell sites by thermal vulnerability (Green = Low Risk, Yellow = Moderate, Red = Extreme).
-* **Predictive Pre-Cooling Trigger Engine:** Recommends optimal pre-cooling windows during off-peak energy hours before daytime heatwaves strike.
-* **Smart Traffic Load-Shifting Simulator:** Simulates transferring 20% of network data load to adjacent cooler towers to drop internal shelter temperature by 3°C–5°C.
-* **OPEX & Carbon Savings Calculator:** Tracks real-time estimated electricity reductions (kWh), financial savings (RM/USD), and Scope 2 CO2 emissions offset.
+
+* 🟢 **ASEAN 4D Thermal Risk Map (`app/map_utils.py`):** Interactive spatial map color-coding cell sites by thermal vulnerability (🟢 Low $<30^\circ\text{C}$, 🟡 Moderate $30-34^\circ\text{C}$, 🔴 Extreme $\ge 35^\circ\text{C}$) with automated pre-cooling action popups.
+* 📈 **Predictive Temperature Trend Visualizer (`app/app.py`):** 24-hour forecasted internal shelter vs. ambient temperature curves with customizable thermal alert thresholds.
+* 🔄 **Smart Traffic Load-Shifting Simulator (`app/simulator.py`):** Interactive slider allowing NOC operators to simulate transferring $0\% - 30\%$ network load, calculating immediate internal shelter temperature reductions ($0.04^\circ\text{C}$ per $1\%$ shifted).
+* 💰 **OPEX & Scope 2 Carbon Calculator (`app/simulator.py`):** Enterprise calculator quantifying monthly & annual electricity cost savings (RM / USD) and Scope 2 $\text{CO}_2$ emissions reduction ($0.585\text{ kg CO}_2\text{e/kWh}$).
 
 ---
 
 ## 🛠️ Technology Stack
+
 * **Data Engineering & GIS:** Python (`GeoPandas`, `Rasterio`, `Shapely`), Google Earth Engine (GEE), OpenStreetMap (OSM).
-* **Machine Learning:** `scikit-learn`, `XGBoost`, `LightGBM`, `Pandas`, `NumPy`.
-* **Frontend Dashboard:** `Streamlit`, `Folium`, `Leaflet.js`.
-* **Repository:** CollabHub Git (`KKBigBig`).
+* **GeoAI Engine:** `scikit-learn`, `XGBoost`, `LightGBM`, `Pandas`, `NumPy`.
+* **Frontend Web Dashboard:** `Streamlit`, `Folium`, `Plotly`, `Leaflet.js`.
+* **Deployment:** `Streamlit Cloud` / `CollabHub`.
 
 ---
 
-## 🎯 Primary Value & Impact
-* **15%–25%** direct HVAC electricity consumption savings.
-* **0** daytime thermal throttling network downtime events.
-* **40%** extension in backup battery lifespans by preventing prolonged exposure above 30°C.
+## 🎯 Value Proposition & Primary Impact
 
+| Metric | Traditional Thermostat | TowerCool AI Solution | Impact & ROI |
+| :--- | :--- | :--- | :--- |
+| **HVAC Energy Draw** | Reactive 100% Baseline | Off-Peak Optimized | **15% – 25% kWh Monthly Reduction** |
+| **Peak Electricity OPEX** | High Peak Tariff Draw | Shifted to Off-Peak Tariff | **20% – 30% OPEX Cost Reduction** |
+| **Network SLA Performance** | Frequent Heat Throttling | Zero Heat Downtime | **100% SLA Bandwidth Guarantee** |
+| **Backup Battery Lifespan** | Rapid Heat Degradation | Protected $<30^\circ\text{C}$ Environment | **Up to 40% Extension in Battery Life** |
+| **Scope 2 Carbon Offset** | Unoptimized Power Grid Draw | Reduced Peak Thermal Draw | **~170–220 Metric Tons $\text{CO}_2\text{e}$ Offset / Year / 50 sites** |
 
 ---
 

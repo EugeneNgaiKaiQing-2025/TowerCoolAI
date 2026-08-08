@@ -30,6 +30,7 @@ from map_utils import (
     build_tower_summary,
     get_risk_level,
     get_tower_timeseries,
+    get_traffic_curve,
     TOWER_REGISTRY,
     fetch_all_towers_weather,
 )
@@ -201,7 +202,7 @@ with st.sidebar:
         st.markdown(
             f"**{row['tower_id']}**  \n"
             f"<span class='{badge_class}'>{row['risk_emoji']} {row['risk_label']}</span>  \n"
-            f"🌡️ {row['predicted_temp_c']}°C",
+            f"🌡️ {row['predicted_temp_c']:.2f}°C",
             unsafe_allow_html=True,
         )
         st.markdown("")
@@ -312,6 +313,87 @@ fig.update_layout(
 )
 st.plotly_chart(fig, use_container_width=True)
 
+# ── SECTION 2b: Dual-Peak Traffic Load Chart ─────────────────────────────────
+# Shows the multi-peak diurnal traffic load curve for the selected tower,
+# with the NOC anomaly surge injection visible as a highlighted overlay.
+with st.expander(
+    f"📡 Dual-Peak Traffic Load Profile — {selected_trend_tower} "
+    f"({'Weekday' if pd.Timestamp.now().dayofweek < 5 else 'Weekend'})",
+    expanded=True,
+):
+    cur_day = pd.Timestamp.now().dayofweek
+    hours   = list(range(24))
+    # Baseline curve (no surge)
+    baseline_loads  = get_traffic_curve(selected_trend_tower, day_of_week=cur_day, anomaly_surge=0.0)
+    # Surge-applied curve
+    surge_loads     = get_traffic_curve(selected_trend_tower, day_of_week=cur_day, anomaly_surge=anomaly_surge)
+    hour_labels     = [f"{h:02d}:00" for h in hours]
+
+    traffic_fig = go.Figure()
+
+    # Baseline fill
+    traffic_fig.add_trace(go.Scatter(
+        x=hour_labels, y=baseline_loads,
+        name="Baseline Traffic Load", mode="lines",
+        line=dict(color="#7B61FF", width=2),
+        fill="tozeroy",
+        fillcolor="rgba(123,97,255,0.10)",
+    ))
+
+    # Surge overlay (only visible when anomaly_surge > 0)
+    if anomaly_surge > 0:
+        traffic_fig.add_trace(go.Scatter(
+            x=hour_labels, y=surge_loads,
+            name=f"+ {traffic_surge_pct}% Surge Anomaly", mode="lines",
+            line=dict(color="#f59e0b", width=2.5, dash="dot"),
+            fill="tonexty",
+            fillcolor="rgba(245,158,11,0.12)",
+        ))
+
+    # Vertical line at current hour (use integer index for categorical x-axis)
+    cur_hour = pd.Timestamp.now().hour
+    traffic_fig.add_vline(
+        x=cur_hour,
+        line_color="#00D4FF", line_dash="dash", line_width=1.5,
+        annotation_text=f"Now ({cur_hour:02d}:00)",
+        annotation_font_color="#00D4FF",
+    )
+
+    traffic_fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(17,24,39,0.6)",
+        font=dict(color="#E2E8F0", family="Inter"),
+        legend=dict(bgcolor="rgba(0,0,0,0)", bordercolor="rgba(0,212,255,0.2)", borderwidth=1),
+        xaxis=dict(
+            gridcolor="rgba(255,255,255,0.05)",
+            title="Hour of Day",
+            tickangle=-45,
+        ),
+        yaxis=dict(
+            gridcolor="rgba(255,255,255,0.05)",
+            title="Network Traffic Load (0–1.0)",
+            range=[0, 1.05],
+            tickformat=".0%",
+        ),
+        hovermode="x unified",
+        height=280,
+        margin=dict(l=10, r=10, t=10, b=40),
+    )
+    st.plotly_chart(traffic_fig, use_container_width=True)
+    profile_type = (
+        "Commercial Dual-Peak (Business + Evening)" if any(
+            k in tower_meta['name'] for k in ["Bukit Bintang", "Bangsar", "Chow Kit", "Mont Kiara"]
+        ) else
+        "Residential Dual-Peak (Morning Commute + Evening Streaming)" if any(
+            k in tower_meta['name'] for k in ["Petaling", "Cheras", "Ampang", "Damansara"]
+        ) else "Tech / Industrial Corridor (Single Broad Peak)"
+    )
+    st.caption(
+        f"📊 **Site Profile**: {profile_type} · "
+        f"Traffic surge anomaly: **+{traffic_surge_pct}%** (set via sidebar NOC controller) · "
+        f"Peak traffic load feeds directly into XGBoost 5D feature vector → temperature prediction."
+    )
+
 st.markdown("<br>", unsafe_allow_html=True)
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -357,9 +439,9 @@ with sim_col2:
     <div class="result-card">
         <p style="color:#94a3b8; margin:0 0 12px; font-size:0.85rem;">SIMULATION RESULT</p>
         <p style="margin:0 0 4px; color:#E2E8F0;">Temperature After Load Shift</p>
-        <p class="result-value">{sim_result['new_temp_c']}°C</p>
+        <p class="result-value">{sim_result['new_temp_c']:.2f}°C</p>
         <p style="color:#22c55e; font-size:0.95rem; margin:4px 0;">
-            ▼ {sim_result['temp_drop_c']}°C reduction
+            ▼ {sim_result['temp_drop_c']:.2f}°C reduction
         </p>
         <hr style="border-color:rgba(0,212,255,0.15); margin:12px 0;">
         <p style="margin:0 0 6px; color:#94a3b8; font-size:0.85rem;">New Risk Classification</p>
