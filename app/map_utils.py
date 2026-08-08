@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # ── Risk thresholds (°C) ────────────────────────────────────────────────────
 RISK_LOW_MAX    = 30.0   # Green  : < 30°C
-RISK_MOD_MAX    = 34.0   # Yellow : 30–34°C
+RISK_MOD_MAX    = 35.0   # Yellow : 30–35°C
                           # Red    : ≥ 35°C
 
 # ── Simulated multi-tower registry ─────────────────────────────────────────
