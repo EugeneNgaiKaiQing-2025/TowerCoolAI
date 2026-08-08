@@ -334,7 +334,7 @@ with sim_col1:
     selected_temp = float(selected_row["predicted_temp_c"])
     _, _, sel_emoji = get_risk_level(selected_temp)
 
-    st.markdown(f"**Current Predicted Temp:** `{selected_temp}°C` {sel_emoji}")
+    st.markdown(f"**Current Predicted Temp:** `{selected_temp:.2f}°C` {sel_emoji}")
     st.markdown(f"**Risk Level:** {selected_row['risk_emoji']} {selected_row['risk_label']}")
 
     st.markdown("<br>", unsafe_allow_html=True)
