@@ -426,18 +426,34 @@ def build_tower_summary(
     return pd.DataFrame(rows)
 
 
-def build_folium_map(tower_df: pd.DataFrame) -> folium.Map:
+def build_folium_map(
+    tower_df: pd.DataFrame,
+    selected_tower_id: str = None,
+    map_center: list = None,
+    zoom_start: int = 10,
+) -> folium.Map:
     """
     Builds and returns a Folium map with color-coded tower pins and popups.
+
+    Args:
+        tower_df: Summary DataFrame with one row per tower.
+        selected_tower_id: If provided, the map will auto-open that tower's
+            popup and visually highlight it (larger radius, bolder ring).
+        map_center: [lat, lon] to centre the map on. Defaults to Greater KL.
+        zoom_start: Initial zoom level (10 = overview, 14 = street level).
     """
-    # Centre on Greater KL / Klang Valley
+    if map_center is None:
+        map_center = [3.1200, 101.6500]
+
     m = folium.Map(
-        location=[3.1200, 101.6500],
-        zoom_start=10,
+        location=map_center,
+        zoom_start=zoom_start,
         tiles="CartoDB dark_matter",
     )
 
     for _, row in tower_df.iterrows():
+        is_selected = (row["tower_id"] == selected_tower_id)
+
         popup_html = f"""
         <div style="font-family: Arial, sans-serif; min-width: 240px; padding: 4px;">
             <h4 style="margin:0 0 6px; color:#00D4FF;">{row['risk_emoji']} {row['name']}</h4>
@@ -460,26 +476,36 @@ def build_folium_map(tower_df: pd.DataFrame) -> folium.Map:
             <p style="font-size:12px; margin:0; color:#ccc;">{row['recommendation']}</p>
         </div>
         """
+
+        # Visually distinguish the searched / selected tower
+        marker_radius   = 24 if is_selected else 18
+        marker_weight   = 5  if is_selected else 3
+        fill_opacity    = 0.92 if is_selected else 0.70
+        ring_radius     = 36  if is_selected else 26
+        ring_weight     = 2.5 if is_selected else 1
+        ring_opacity    = 0.75 if is_selected else 0.40
+
         folium.CircleMarker(
             location=[row["lat"], row["lon"]],
-            radius=18,
+            radius=marker_radius,
             color=row["risk_color"],
             fill=True,
             fill_color=row["risk_color"],
-            fill_opacity=0.7,
-            weight=3,
-            popup=folium.Popup(popup_html, max_width=300),
+            fill_opacity=fill_opacity,
+            weight=marker_weight,
+            # show=True auto-opens the popup when the map loads
+            popup=folium.Popup(popup_html, max_width=300, show=is_selected),
             tooltip=f"{row['risk_emoji']} {row['tower_id']} — {row['predicted_temp_c']:.2f}°C ({row['risk_label']})",
         ).add_to(m)
 
-        # Outer pulsing ring
+        # Outer pulsing ring (second, larger ring for selected tower)
         folium.CircleMarker(
             location=[row["lat"], row["lon"]],
-            radius=26,
+            radius=ring_radius,
             color=row["risk_color"],
             fill=False,
-            weight=1,
-            opacity=0.4,
+            weight=ring_weight,
+            opacity=ring_opacity,
         ).add_to(m)
 
     # Legend

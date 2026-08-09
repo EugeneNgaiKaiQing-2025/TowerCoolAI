@@ -238,9 +238,61 @@ st.markdown("<br>", unsafe_allow_html=True)
 # SECTION 1 — ASEAN 4D Thermal Risk Map
 # ═══════════════════════════════════════════════════════════════════════════
 st.markdown('<p class="section-header">🗺️ ASEAN 4D Thermal Risk Map</p>', unsafe_allow_html=True)
-st.caption("Color-coded thermal vulnerability pins. Click any tower for details and pre-cooling recommendations.")
 
-folium_map = build_folium_map(tower_summary_df)
+# ── Tower Search Bar ──────────────────────────────────────────────────────────
+# Build lookup: display label → tower_id
+_tower_search_opts = {
+    tid: f"🗼 {tid}  ·  {TOWER_REGISTRY[tid]['name'].split('—')[1].strip()}"
+    for tid in TOWER_REGISTRY
+}
+_display_to_id = {v: k for k, v in _tower_search_opts.items()}
+_OVERVIEW_LABEL = "🔍 Search tower by ID or name…"
+_search_options = [_OVERVIEW_LABEL] + list(_tower_search_opts.values())
+
+searched_display = st.selectbox(
+    "Tower Search",
+    options=_search_options,
+    index=0,
+    label_visibility="collapsed",
+    key="map_search_selectbox",
+)
+
+selected_search_tower = None
+map_center  = [3.1200, 101.6500]
+map_zoom    = 10
+
+if searched_display != _OVERVIEW_LABEL:
+    selected_search_tower = _display_to_id.get(searched_display)
+    if selected_search_tower:
+        _smeta   = TOWER_REGISTRY[selected_search_tower]
+        map_center = [_smeta["lat"], _smeta["lon"]]
+        map_zoom   = 14
+
+# Info strip shown when a specific tower is selected
+if selected_search_tower:
+    _srow = tower_summary_df[tower_summary_df["tower_id"] == selected_search_tower].iloc[0]
+    _badge = (
+        "badge-green"  if _srow["risk_label"] == "Low Risk"     else
+        "badge-yellow" if _srow["risk_label"] == "Moderate Risk" else
+        "badge-red"
+    )
+    st.markdown(
+        f"📍 Jumped to **{_srow['name']}** &nbsp;|&nbsp; "
+        f"<span class='{_badge}'>{_srow['risk_emoji']} {_srow['risk_label']}</span> &nbsp; "
+        f"🌡️ **{_srow['predicted_temp_c']:.2f}°C** &nbsp;|&nbsp; "
+        f"🏗️ Density {int(_srow['building_density']*100)}% &nbsp;|&nbsp; "
+        f"⛰️ Elevation {_srow['elevation_m']} m",
+        unsafe_allow_html=True,
+    )
+else:
+    st.caption("Color-coded thermal vulnerability pins. Click any tower for details and pre-cooling recommendations.")
+
+folium_map = build_folium_map(
+    tower_summary_df,
+    selected_tower_id=selected_search_tower,
+    map_center=map_center,
+    zoom_start=map_zoom,
+)
 st_folium(folium_map, width=None, height=500, returned_objects=[])
 
 st.markdown("<br>", unsafe_allow_html=True)
