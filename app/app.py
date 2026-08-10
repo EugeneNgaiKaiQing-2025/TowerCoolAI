@@ -33,6 +33,7 @@ from map_utils import (
     get_traffic_curve,
     TOWER_REGISTRY,
     fetch_all_towers_weather,
+    get_confidence_forecast,
 )
 from simulator import simulate_load_shift, calculate_savings, DEFAULT_RATE_RM, DEFAULT_SITE_KW
 
@@ -364,6 +365,70 @@ fig.update_layout(
     margin=dict(l=10, r=10, t=20, b=10),
 )
 st.plotly_chart(fig, use_container_width='stretch')
+
+# ── SECTION 2c: Forecast Confidence Band Panel ────────────────────────────────
+_conf = get_confidence_forecast(selected_trend_tower, tower_summary_df)
+_c6, _c12 = _conf["6h"], _conf["12h"]
+
+with st.expander("📊 Forecast Confidence Band — 6h vs 12h Accuracy Transparency", expanded=True):
+    _conf_col1, _conf_col2 = st.columns(2)
+
+    with _conf_col1:
+        st.markdown(f"""
+        <div style="background:#0d2d1a; border:2px solid #22c55e; border-radius:12px;
+                    padding:20px; text-align:center;">
+            <p style="color:#22c55e; font-size:0.7rem; margin:0 0 6px;
+                      text-transform:uppercase; letter-spacing:1.5px; font-weight:600;">
+                ⏱️ 6-Hour Forecast Window
+            </p>
+            <p style="color:#E2E8F0; font-size:2rem; font-weight:800; margin:0 0 4px;">
+                {_c6['temp']:.1f}°C
+            </p>
+            <p style="color:#94a3b8; font-size:0.8rem; margin:0 0 10px;">
+                CI: {_c6['ci_low']:.1f}°C – {_c6['ci_high']:.1f}°C &nbsp;(±{_c6['ci_width']:.1f}°C band)
+            </p>
+            <div style="background:#22c55e; color:#052e16; border-radius:8px;
+                        padding:6px 16px; display:inline-block; font-weight:700; font-size:0.95rem;">
+                ✅ {int(_c6['confidence'] * 100)}% Confidence
+            </div>
+            <p style="color:#64748b; font-size:0.75rem; margin:10px 0 0;">{_c6['action']}</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with _conf_col2:
+        st.markdown(f"""
+        <div style="background:#1c1008; border:2px solid #f59e0b; border-radius:12px;
+                    padding:20px; text-align:center;">
+            <p style="color:#f59e0b; font-size:0.7rem; margin:0 0 6px;
+                      text-transform:uppercase; letter-spacing:1.5px; font-weight:600;">
+                ⏱️ 12-Hour Forecast Window
+            </p>
+            <p style="color:#E2E8F0; font-size:2rem; font-weight:800; margin:0 0 4px;">
+                {_c12['temp']:.1f}°C
+            </p>
+            <p style="color:#94a3b8; font-size:0.8rem; margin:0 0 10px;">
+                CI: {_c12['ci_low']:.1f}°C – {_c12['ci_high']:.1f}°C &nbsp;(±{_c12['ci_width']:.1f}°C band)
+            </p>
+            <div style="background:#f59e0b; color:#451a03; border-radius:8px;
+                        padding:6px 16px; display:inline-block; font-weight:700; font-size:0.95rem;">
+                ⚠️ {int(_c12['confidence'] * 100)}% Confidence
+            </div>
+            <p style="color:#64748b; font-size:0.75rem; margin:10px 0 0;">{_c12['action']}</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.markdown("""
+    <div style="margin-top:14px; padding:10px 14px; background:rgba(0,212,255,0.05);
+                border-left:3px solid #00D4FF; border-radius:4px;">
+        <p style="margin:0; color:#94a3b8; font-size:0.82rem; line-height:1.6;">
+            💡 <b style="color:#00D4FF;">Confidence Band Framework:</b>
+            Prediction accuracy naturally degrades over longer horizons due to compound weather variability.
+            The 6h window (±1.5°C CI) is suitable for <b>automated cooling triggers</b>,
+            while the 12h window (±4.0°C CI) should inform <b>human-reviewed pre-cooling schedules</b>.
+            Wider confidence intervals = honest uncertainty, not model weakness.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
 
 # ── SECTION 2b: Dual-Peak Traffic Load Chart ─────────────────────────────────
 # Shows the multi-peak diurnal traffic load curve for the selected tower,

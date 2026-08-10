@@ -12,4 +12,5 @@ for _p in (ROOT_DIR, APP_DIR):
         sys.path.insert(0, _p)
 
 # Execute the main app
-exec(open(os.path.join(APP_DIR, "app.py")).read())
+exec(open(os.path.join(APP_DIR, "app.py"), encoding="utf-8").read())
+
