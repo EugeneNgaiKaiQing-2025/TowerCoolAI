@@ -1,81 +1,78 @@
-# TowerCool AI: Spatial Thermal & Microclimate Intelligence for Base Station Energy Optimization
+# 🗼 TowerCool AI: Spatial Thermal Intelligence for 5G Base Station Resilience
 
-> **Team**: KKBig | **Members**: Eugene (ML Lead), Weizhong (Frontend & Dev Lead), Wuey Yong (Pitch & Product Lead)  
-> **Target Domain**: Green Infrastructure, GeoAI & Telecom Energy Optimization  
-> **Repository**: [KKBigBig Git / CollabHub Repository](https://github.com/YOUR_USERNAME/kkbigbig)
+> **Hackathon**: ASEAN GeoAI Fusion 2026  
+> **Team**: KKBig (Eugene - ML Lead | Weizhong - Frontend & Dev Lead | Wuey Yong - Pitch & Product Lead)  
+> **Domain**: Green Infrastructure, GeoAI, Telco Energy Optimization & Data Governance
 
 ---
 
 ## 📌 Project Overview
 
-Cellular telecommunication base stations are the backbone of modern connectivity, housing high-power Baseband Units (BBUs), 5G Active Antenna Units (AAUs), and backup battery banks inside concrete equipment shelters. Industrial air conditioning units (HVACs) currently account for **45% to 55%** of a cell site's total electricity consumption. Existing HVAC management relies on **reactive mechanical thermostats** that only trigger cooling at maximum power *after* internal shelter temperatures spike above dangerous thresholds.
+Cellular telecommunication base stations are the backbone of modern connectivity. However, industrial air conditioning units (HVACs) currently account for **45% to 55%** of a cell site's total electricity consumption. In tropical ASEAN urban centers (e.g., Greater Kuala Lumpur), the **Urban Heat Island (UHI) effect** forces these HVACs to operate continuously at peak grid rates. 
 
-In tropical ASEAN urban centers (e.g., Greater Kuala Lumpur), dense concrete infrastructure traps daytime heat (**Urban Heat Island (UHI) effect**), forcing base station HVACs to operate continuously at peak grid electricity rates. This creates three critical industry pain points:
-1. **Exorbitant Energy OPEX**: Massive electricity bills driven by running air conditioners at full power during peak tariff daytime hours.
-2. **Network Thermal Throttling**: Equipment internal temperatures exceeding $35^\circ\text{C}$ trigger automated bandwidth throttling on 5G antennas to prevent permanent hardware melt-down, reducing overall network SLA quality.
-3. **Premature Battery Degradation**: Prolonged exposure to ambient shelter temperatures $>30^\circ\text{C}$ degrades lithium-ion backup batteries by up to **40%**, accelerating costly CAPEX replacements.
+Beyond massive OPEX costs, extreme heat causes a critical **Connectivity Resilience** issue. Internal shelter temperatures exceeding 35°C trigger automated hardware bandwidth throttling, leading to network packet loss, degraded SLA, and premature backup battery degradation (up to 40% lifespan reduction)[cite: 1].
 
 ### 💡 The TowerCool AI Solution
 
-**TowerCool AI** bridges spatial microclimate modeling and predictive telecom asset operations. By harmonizing multi-source satellite thermal imagery (Landsat-8/9 & Sentinel-3 LST), Copernicus ERA5 weather reanalysis, and OpenStreetMap (OSM) urban building density rasters into a **4D Spatial Feature Cube $(X, Y, Z, T)$**, TowerCool AI leverages spatiotemporal machine learning (`XGBoost` & `LightGBM`) to:
-* **Forecast Shelter Thermal Stress 6 to 12 Hours Ahead** ($R^2 \ge 0.85$, $\text{MAE} < 1.2^\circ\text{C}$).
-* **Automate Off-Peak Pre-Cooling**: Pre-cool shelter microclimates during low-tariff night/early morning hours to store thermal capacity before heatwaves hit.
-* **Simulate Dynamic Traffic Load-Shifting**: Transfer $10\% - 30\%$ network data traffic to adjacent cooler cell sites during extreme heat events, dropping internal equipment temperature by $3^\circ\text{C} - 5^\circ\text{C}$.
+**TowerCool AI** bridges spatial microclimate modeling and proactive telecom asset operations. By harmonizing multi-source satellite thermal imagery (Landsat-8/9 & Sentinel-3), Copernicus ERA5 weather reanalysis, OpenStreetMap (OSM) urban density, and live Open-Meteo REST APIs, we built a **5D Spatial Feature Cube (X, Y, Z, T, Traffic Load)**[cite: 1]. 
+
+Powered by `XGBoost`, our GeoAI engine predicts shelter thermal stress 6 to 12 hours ahead[cite: 1], enabling Automated Pre-cooling and Smart Traffic Load-Shifting to protect the network lifeline.
 
 ---
 
-## 🚀 Key Features
+## 🚀 Key Innovations & Features
 
-* 🟢 **ASEAN 4D Thermal Risk Map (`app/map_utils.py`):** Interactive spatial map color-coding cell sites by thermal vulnerability (🟢 Low $<30^\circ\text{C}$, 🟡 Moderate $30-34^\circ\text{C}$, 🔴 Extreme $\ge 35^\circ\text{C}$) with automated pre-cooling action popups.
-* 📈 **Predictive Temperature Trend Visualizer (`app/app.py`):** 24-hour forecasted internal shelter vs. ambient temperature curves with customizable thermal alert thresholds.
-* 🔄 **Smart Traffic Load-Shifting Simulator (`app/simulator.py`):** Interactive slider allowing NOC operators to simulate transferring $0\% - 30\%$ network load, calculating immediate internal shelter temperature reductions ($0.04^\circ\text{C}$ per $1\%$ shifted).
-* 💰 **OPEX & Scope 2 Carbon Calculator (`app/simulator.py`):** Enterprise calculator quantifying monthly & annual electricity cost savings (RM / USD) and Scope 2 $\text{CO}_2$ emissions reduction ($0.585\text{ kg CO}_2\text{e/kWh}$).
+* 🗺️ **ASEAN 4D Thermal Risk Map**: An interactive Folium map dynamically classifying 15 cell sites by SLA vulnerability (🟢 *Optimal*, 🟡 *Warning*, 🔴 *Critical: Outage Risk*).
+* 📉 **Predictive Confidence Band Framework**: 24-hour predictive thermal forecasting with built-in model transparency. We provide a 95% Confidence Interval (±1.5°C) at the 6h horizon for automated triggers, and a 12h horizon for human-in-the-loop NOC reviews[cite: 1].
+* 🔄 **Smart Traffic Load-Shifting Simulator**: When a tower faces thermal throttling (e.g., >30°C), our simulator allows NOC operators to shift 10%-30% of traffic[cite: 1]. It dynamically recalculates the temperature drop and **translates thermal relief into real-time Network Packet Loss reductions**.
+* 🗼 **Automated Failover Routing**: The system doesn't just cut traffic; it spatially searches and automatically routes the shifted load to the nearest adjacent "Optimal/Low Risk" tower with available thermal capacity.
+* 💰 **OPEX & Scope 2 Carbon Calculator**: An enterprise tool quantifying 15%-25% HVAC energy reductions into monthly/annual RM savings and Scope 2 CO₂ offsets (using Malaysia's 0.585 kg CO₂e/kWh emission factor)[cite: 1].
+
+---
+
+## 🔐 Data Governance & Federated Learning (FL) Architecture
+
+To comply with ASEAN Telco Data Privacy and residency regulations, TowerCool AI is designed with an **Edge-to-Cloud Federated AI Pipeline**.
+* **Zero PII Exposure**: Raw network traffic loads (which imply sensitive user density/location data) never leave the local Cell Site Edge.
+* **FedAvg Implementation**: Local XGBoost instances train on the Baseband Unit (BBU) edge. Only encrypted model weight gradients are synced to the Central Aggregator in the cloud to update the Global Model.
+
+*(Refer to our `towercool_data.ipynb` for the conceptual FL Secure Aggregation wrapper).*
 
 ---
 
 ## 🛠️ Technology Stack
 
-* **Data Engineering & GIS:** Python (`GeoPandas`, `Rasterio`, `Shapely`), Google Earth Engine (GEE), OpenStreetMap (OSM).
-* **GeoAI Engine:** `scikit-learn`, `XGBoost`, `LightGBM`, `Pandas`, `NumPy`.
-* **Frontend Web Dashboard:** `Streamlit`, `Folium`, `Plotly`, `Leaflet.js`.
-* **Deployment:** `Streamlit Cloud` / `CollabHub`.
+* **Data Engineering & GIS:** Python (`GeoPandas`, `Rasterio`, `Shapely`), Google Earth Engine (GEE)[cite: 1].
+* **GeoAI ML Engine:** `XGBoost`, `scikit-learn`, `Pandas`, `NumPy` ($R^2 \ge 0.85$, MAE $< 1.2^\circ\text{C}$)[cite: 1].
+* **Live API Integration:** Open-Meteo Hourly REST API.
+* **Frontend Web Dashboard:** `Streamlit`, `Folium`, `Plotly`[cite: 1].
 
 ---
 
-## 🎯 Value Proposition & Primary Impact
-
-| Metric | Traditional Thermostat | TowerCool AI Solution | Impact & ROI |
-| :--- | :--- | :--- | :--- |
-| **HVAC Energy Draw** | Reactive 100% Baseline | Off-Peak Optimized | **15% – 25% kWh Monthly Reduction** |
-| **Peak Electricity OPEX** | High Peak Tariff Draw | Shifted to Off-Peak Tariff | **20% – 30% OPEX Cost Reduction** |
-| **Network SLA Performance** | Frequent Heat Throttling | Zero Heat Downtime | **100% SLA Bandwidth Guarantee** |
-| **Backup Battery Lifespan** | Rapid Heat Degradation | Protected $<30^\circ\text{C}$ Environment | **Up to 40% Extension in Battery Life** |
-| **Scope 2 Carbon Offset** | Unoptimized Power Grid Draw | Reduced Peak Thermal Draw | **~170–220 Metric Tons $\text{CO}_2\text{e}$ Offset / Year / 50 sites** |
-
----
-
-## 🛠️ Local Development Setup
+## 💻 Local Development Setup
 
 ### Prerequisites
-* Python 3.10 or higher
+* Python 3.10+
 * Git
 
 ### Step-by-Step Installation
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/YOUR_USERNAME/kkbigbig.git
+git clone [https://github.com/YOUR_USERNAME/kkbigbig.git](https://github.com/YOUR_USERNAME/kkbigbig.git)
 cd kkbigbig
 
-# 2. (Recommended) Create a virtual environment
+# 2. Create and activate a virtual environment
 python -m venv venv
-venv\Scripts\activate        # Windows
-# source venv/bin/activate   # macOS / Linux
+# Windows:
+venv\Scripts\activate        
+# macOS / Linux:
+# source venv/bin/activate   
 
 # 3. Install all dependencies
 pip install -r requirements.txt
 
-# 4. Launch the dashboard
+# 4. Launch the Streamlit dashboard
 streamlit run app/app.py
 ```
 
@@ -115,4 +112,4 @@ kkbigbig/
 4. Set **Main file path** to: `streamlit_app.py`
 5. Click **Deploy** — the app will be live within ~2 minutes.
 
-> ⚠️ **Security Note:** Ensure no API keys, passwords, or private tokens are committed to the repository before making it public.
+> ⚠️ **Security Note:** Ensure no API keys, passwords, or private tokens are committed to the repository before making it public.
