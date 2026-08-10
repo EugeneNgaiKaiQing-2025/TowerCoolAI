@@ -342,11 +342,11 @@ def get_risk_level(temp: float) -> tuple[str, str, str]:
     Returns (risk_label, hex_color, emoji) based on predicted internal temperature.
     """
     if temp < RISK_LOW_MAX:
-        return "Low Risk", "#22c55e", "🟢"
+        return "Optimal: 100% SLA", "#22c55e", "🟢"
     elif temp < RISK_MOD_MAX:
-        return "Moderate Risk", "#f59e0b", "🟡"
+        return "Warning: Degrading Service", "#f59e0b", "🟡"
     else:
-        return "Extreme Risk", "#ef4444", "🔴"
+        return "Critical: Outage Risk", "#ef4444", "🔴"
 
 
 def get_precooling_recommendation(temp: float, hour: int) -> str:

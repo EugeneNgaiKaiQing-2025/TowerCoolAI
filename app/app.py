@@ -6,7 +6,7 @@ Streamlit multi-section app with:
   3. Smart Traffic Load-Shifting Simulator
   4. OPEX & Carbon Savings Calculator
 """
-
+import numpy as np
 import sys
 import os
 
@@ -196,8 +196,8 @@ with st.sidebar:
     st.markdown("### 📍 Monitored Sites")
     for _, row in tower_summary_df.iterrows():
         badge_class = (
-            "badge-green"  if row["risk_label"] == "Low Risk"      else
-            "badge-yellow" if row["risk_label"] == "Moderate Risk"  else
+            "badge-green"  if "Optimal" in row["risk_label"] or "Low" in row["risk_label"] else
+            "badge-yellow" if "Warning" in row["risk_label"] or "Moderate" in row["risk_label"] else
             "badge-red"
         )
         st.markdown(
@@ -226,8 +226,8 @@ k1, k2, k3, k4 = st.columns(4)
 with k1:
     st.metric("🏙️ Monitored Towers", len(tower_summary_df))
 with k2:
-    extreme = (tower_summary_df["risk_label"] == "Extreme Risk").sum()
-    st.metric("🔴 Extreme Risk Sites", int(extreme))
+    extreme = (tower_summary_df["risk_label"] == "Critical: Outage Risk").sum()
+    st.metric("🔴 Sites at Outage Risk", int(extreme))
 with k3:
     st.metric("🌡️ Max Predicted Temp", f"{tower_summary_df['predicted_temp_c'].max():.1f}°C")
 with k4:
@@ -546,32 +546,90 @@ with sim_col1:
 with sim_col2:
     sim_result = simulate_load_shift(selected_temp, load_shift_pct)
 
+    # ==========================================
+    # 🌟 New Logic: Find the Nearest Healthy Neighbor Tower (Failover)
+    # ==========================================
+    target_lat = selected_row["lat"]
+    target_lon = selected_row["lon"]
+
+    # Filter all other towers currently in a safe state (Low Risk / Optimal)
+    healthy_towers = tower_summary_df[
+        (tower_summary_df["tower_id"] != selected_tower_id) &
+        (tower_summary_df["risk_label"].str.contains("Low|Optimal", case=False, na=False))
+    ].copy()
+
+    if not healthy_towers.empty:
+        # Calculate simple Euclidean distance using latitude and longitude
+        healthy_towers["distance"] = np.sqrt(
+            (healthy_towers["lat"] - target_lat) ** 2 +
+            (healthy_towers["lon"] - target_lon) ** 2
+        )
+
+        # Find the nearest healthy tower
+        best_neighbor = healthy_towers.loc[healthy_towers["distance"].idxmin()]
+
+        failover_text = (
+            f"🗼 <b>{best_neighbor['name']}</b><br>"
+            f"Current Temp: "
+            f"<span style='color:#22c55e;'>"
+            f"{best_neighbor['predicted_temp_c']}°C"
+            f"</span> "
+            f"(Safe to absorb +{load_shift_pct}% load)"
+        )
+    else:
+        failover_text = (
+            "⚠️ <i>No nearby optimal towers available. "
+            "External physical cooling required.</i>"
+        )
+
+    # ==========================================
+
+    # Determine badge color based on risk classification
     badge_class = (
-        "badge-green"  if sim_result["new_risk"] == "Low Risk"     else
-        "badge-yellow" if sim_result["new_risk"] == "Moderate Risk" else
-        "badge-red"
+        "badge-green"
+        if "Optimal" in sim_result["new_risk"] or "Low" in sim_result["new_risk"]
+        else "badge-yellow"
+        if "Warning" in sim_result["new_risk"] or "Moderate" in sim_result["new_risk"]
+        else "badge-red"
     )
 
-    st.markdown(f"""
-    <div class="result-card">
-        <p style="color:#94a3b8; margin:0 0 12px; font-size:0.85rem;">SIMULATION RESULT</p>
-        <p style="margin:0 0 4px; color:#E2E8F0;">Temperature After Load Shift</p>
-        <p class="result-value">{sim_result['new_temp_c']:.2f}°C</p>
-        <p style="color:#22c55e; font-size:0.95rem; margin:4px 0;">
-            ▼ {sim_result['temp_drop_c']:.2f}°C reduction
-        </p>
-        <hr style="border-color:rgba(0,212,255,0.15); margin:12px 0;">
-        <p style="margin:0 0 6px; color:#94a3b8; font-size:0.85rem;">New Risk Classification</p>
-        <span class="{badge_class}">{sim_result['new_risk_emoji']} {sim_result['new_risk']}</span>
-        <br><br>
-        <p style="margin:0; font-size:0.85rem; color:#94a3b8;">
-            Transferring <b style="color:#00D4FF">{load_shift_pct}%</b> of traffic load
-            to adjacent cooler towers reduces equipment heat output and internal temperature.
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
+    # Estimate network packet loss
+    def estimate_packet_loss(temp):
+        if temp >= 35:
+            return "45% (Hardware Throttling)"
+        elif temp >= 30:
+            return "12% (Thermal Stress)"
+        return "0% (Stable)"
 
-st.markdown("<br>", unsafe_allow_html=True)
+    current_loss = estimate_packet_loss(selected_temp)
+    new_loss = estimate_packet_loss(sim_result["new_temp_c"])
+
+    html_content = f"""<div class="result-card" style="margin-bottom: 32px;">
+<p style="color:#94a3b8; margin:0 0 16px; font-size:0.85rem; font-weight:600;">SIMULATION RESULT</p>
+
+<p style="margin:0 0 4px; color:#E2E8F0;">Temperature After Load Shift</p>
+<p class="result-value" style="margin:0 0 4px;">{sim_result['new_temp_c']:.2f}°C</p>
+<p style="color:#22c55e; font-size:0.95rem; margin:0 0 16px;">▼ {sim_result['temp_drop_c']:.2f}°C reduction</p>
+
+<hr style="border-color:rgba(0,212,255,0.15); margin:16px 0;">
+
+<p style="margin:0 0 6px; color:#94a3b8; font-size:0.85rem;">Network Packet Loss Estimate</p>
+<p style="margin:0 0 16px; color:#E2E8F0; font-size:1.1rem; font-weight:600;">
+<span style="text-decoration: line-through; color:#ef4444; font-size:0.9rem;">{current_loss}</span> 
+<span style="color:#00D4FF;"> ➔ {new_loss}</span>
+</p>
+
+<p style="margin:0 0 10px; color:#94a3b8; font-size:0.85rem;">New Service Classification</p>
+<div style="margin-bottom: 16px;"><span class="{badge_class}">{sim_result['new_risk_emoji']} {sim_result['new_risk']}</span></div>
+
+<hr style="border-color:rgba(0,212,255,0.15); margin:16px 0;">
+
+<p style="margin:0 0 8px; color:#00D4FF; font-size:0.85rem;">🔄 Automated Load-Balancing Target</p>
+<p style="margin:0; font-size:0.9rem; color:#E2E8F0; line-height:1.6;">Traffic routed to:<br> {failover_text}</p>
+</div>
+<br>"""
+
+    st.markdown(html_content, unsafe_allow_html=True)
 
 # ═══════════════════════════════════════════════════════════════════════════
 # SECTION 4 — OPEX & Carbon Savings Calculator
@@ -644,6 +702,44 @@ with calc_col2:
 
 st.markdown("<br>", unsafe_allow_html=True)
 
+# ═══════════════════════════════════════════════════════════════════════════
+# SECTION 5 — Data Governance & Federated Learning Architecture
+# ═══════════════════════════════════════════════════════════════════════════
+st.markdown('<p class="section-header">🔐 Data Governance & Federated Learning (FL) Architecture</p>', unsafe_allow_html=True)
+st.caption("Ensuring ASEAN Telco Data Privacy compliance. No raw subscriber traffic data leaves the local cell site.")
+
+fl_html_content = f"""<div style="background: linear-gradient(135deg, #0d1f3c, #080C18); border: 1px solid rgba(0,212,255,0.2); border-radius: 12px; padding: 24px; text-align: center; margin-bottom: 32px;">
+<p style="color:#00D4FF; font-weight:600; font-size:1.1rem; margin-bottom:24px;">Edge-to-Cloud Federated AI Pipeline</p>
+<div style="display:flex; justify-content:space-between; align-items:center; gap:16px;">
+<div style="background:#111827; border:1px solid #475569; padding:16px; border-radius:8px; width:30%;">
+<p style="margin:0 0 8px; font-size:1.6rem;">🗼</p>
+<p style="color:#E2E8F0; font-weight:600; font-size:0.9rem; margin:0 0 4px;">Cell Site Edge</p>
+<p style="color:#94a3b8; font-size:0.75rem; margin:0; line-height:1.4;">Local XGBoost trains on raw traffic logs.</p>
+</div>
+<div style="color:#22c55e; font-size:0.8rem; font-weight:bold; line-height:1.5;">
+Model Weights Only <br> ────────➔
+</div>
+<div style="background:#0d2d1a; border:1px solid #22c55e; padding:16px; border-radius:8px; width:35%; box-shadow: 0 0 15px rgba(34,197,94,0.15);">
+<p style="margin:0 0 8px; font-size:1.6rem;">☁️</p>
+<p style="color:#22c55e; font-weight:700; font-size:1rem; margin:0 0 4px;">Central Aggregator</p>
+<p style="color:#a7f3d0; font-size:0.8rem; margin:0;">Secure Aggregation (Zero PII)</p>
+</div>
+<div style="color:#00D4FF; font-size:0.8rem; font-weight:bold; line-height:1.5;">
+Global Model <br> ⬅────────
+</div>
+<div style="background:#111827; border:1px solid #475569; padding:16px; border-radius:8px; width:30%;">
+<p style="margin:0 0 8px; font-size:1.6rem;">🗼</p>
+<p style="color:#E2E8F0; font-weight:600; font-size:0.9rem; margin:0 0 4px;">Cell Site Edge</p>
+<p style="color:#94a3b8; font-size:0.75rem; margin:0; line-height:1.4;">Local XGBoost receives global updates.</p>
+</div>
+</div>
+<p style="color:#94a3b8; font-size:0.85rem; margin:24px 0 0; text-align:left; line-height:1.6;">
+<b style="color:#E2E8F0;">Why this matters:</b> Telco network traffic contains highly sensitive user density metadata. By implementing a Federated Learning (FedAvg) approach, TowerCool AI pushes the thermal inference model directly to the Baseband Unit (BBU) edge. We only sync encrypted weight gradients back to the cloud, guaranteeing <b>100% compliance with data residency regulations</b> while maintaining global model accuracy.
+</p>
+</div>"""
+
+st.markdown(fl_html_content, unsafe_allow_html=True)
+
 # ── Footer ───────────────────────────────────────────────────────────────────
 st.markdown("""
 <div style="text-align:center; padding:20px; border-top:1px solid rgba(0,212,255,0.15); margin-top:16px;">
@@ -654,3 +750,5 @@ st.markdown("""
     </p>
 </div>
 """, unsafe_allow_html=True)
+
+
