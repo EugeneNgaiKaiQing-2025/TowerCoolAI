@@ -216,7 +216,7 @@ st.markdown("""
 <div class="hero-banner">
     <h1 class="hero-title">🗼 TowerCool AI</h1>
     <p class="hero-subtitle">
-        ASEAN Spatial Thermal & Microclimate Intelligence — Predictive HVAC Optimization for 5G Base Stations
+        ASEAN Spatial Thermal & Microclimate Intelligence — National Connectivity Resilience & Predictive Optimization Dashboard (MCMC Ready)
     </p>
 </div>
 """, unsafe_allow_html=True)
@@ -634,8 +634,8 @@ with sim_col2:
 # ═══════════════════════════════════════════════════════════════════════════
 # SECTION 4 — OPEX & Carbon Savings Calculator
 # ═══════════════════════════════════════════════════════════════════════════
-st.markdown('<p class="section-header">💰 OPEX & Carbon Savings Calculator</p>', unsafe_allow_html=True)
-st.caption("Estimate monthly and annual electricity cost savings and Scope 2 CO₂ emissions offset.")
+st.markdown('<p class="section-header">🌱 National ESG & Telco Incentive Calculator</p>', unsafe_allow_html=True)
+st.caption("Track Telco compliance with national Scope 2 carbon reduction goals. OPEX savings serve as the B2B financial incentive for nationwide adoption.")
 
 calc_col1, calc_col2 = st.columns([1, 1], gap="large")
 
